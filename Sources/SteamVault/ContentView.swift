@@ -207,12 +207,16 @@ private struct GameScreen: View {
                     Spacer()
                     Label("Owned", systemImage: "checkmark.seal.fill").font(.caption.weight(.semibold)).foregroundStyle(.green)
                 }
-                Button { library.startDownload(appID: app.appID) } label: {
-                    Label("Download Game", systemImage: "arrow.down.circle.fill")
-                        .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 13)
+                if library.activeDownloadAppID == app.appID || (library.isDownloadPaused && library.lastDownloadAppID == app.appID) {
+                    DownloadProgressCard(library: library, title: app.name)
+                } else {
+                    Button { library.startDownload(appID: app.appID) } label: {
+                        Label("Download Game", systemImage: "arrow.down.circle.fill")
+                            .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 13)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!app.installableOnWindows || library.activeDownloadAppID != nil)
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(!app.installableOnWindows || library.activeDownloadAppID != nil)
                 Picker("Details", selection: $section) {
                     Text("Overview").tag("Overview")
                     Text("DLC").tag("DLC")
@@ -259,10 +263,10 @@ private struct GameScreen: View {
                     Text("SteamVault downloads Windows game content that your Steam account is licensed to access. Files are saved locally on your iPhone.")
                         .foregroundStyle(.secondary)
                 }
-                if library.activeDownloadAppID == app.appID {
-                    ProgressView("Downloading…")
-                }
-                if let status = library.downloadStatus {
+                if library.lastDownloadAppID == app.appID,
+                   library.activeDownloadAppID != app.appID,
+                   !library.isDownloadPaused,
+                   let status = library.downloadStatus {
                     Text(status).font(.footnote).foregroundStyle(.secondary)
                 }
             }
@@ -275,34 +279,91 @@ private struct GameScreen: View {
 
 private struct DownloadsScreen: View {
     @ObservedObject var library: SteamLibraryViewModel
+    private var visibleAppID: UInt32? { library.activeDownloadAppID ?? library.lastDownloadAppID }
     var body: some View {
         List {
-            Section("In Progress") {
-                if let id = library.activeDownloadAppID,
+            Section("Downloads") {
+                if let id = visibleAppID,
                    let app = library.libraryApps.first(where: { $0.appID == id }) {
-                    HStack(spacing: 12) {
-                        SteamArtwork(appID: app.appID, kind: .capsule).frame(width: 90, height: 52)
-                            .clipShape(RoundedRectangle(cornerRadius: 9))
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(app.name).font(.headline)
-                            Text("Steam content download").font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        ProgressView()
-                    }
-                    Button("Cancel download", role: .destructive) { library.cancelDownload() }
+                    DownloadProgressCard(library: library, title: app.name)
                 } else {
-                    ContentUnavailableView("Nothing downloading", systemImage: "arrow.down.circle", description: Text("Downloads you start from a game page appear here."))
+                    ContentUnavailableView("No downloads yet", systemImage: "arrow.down.circle", description: Text("Downloads you start from a game page appear here."))
                 }
-            }
-            if let status = library.downloadStatus {
-                Section("Latest Activity") { Text(status).font(.subheadline) }
             }
             Section {
                 Label("Files are saved in On My iPhone › SteamVault › Downloads.", systemImage: "folder")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
+    }
+}
+
+private struct DownloadProgressCard: View {
+    @ObservedObject var library: SteamLibraryViewModel
+    let title: String
+
+    private var progress: SteamDownloadProgress { library.downloadProgress ?? SteamDownloadProgress() }
+    private var percent: Int { Int((progress.fraction * 100).rounded()) }
+    private var phaseText: String {
+        switch progress.phase {
+        case .preparing: return "Preparing download"
+        case .checking: return "Checking existing files"
+        case .downloading: return "Downloading"
+        case .finishing: return "Finishing installation"
+        }
+    }
+    private func size(_ bytes: UInt64) -> String {
+        ByteCountFormatter.string(fromByteCount: Int64(clamping: bytes), countStyle: .file)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(title).font(.headline)
+                Spacer()
+                if library.isDownloadPaused {
+                    Text("Paused").font(.caption.weight(.semibold)).foregroundStyle(.orange)
+                } else if library.activeDownloadAppID != nil {
+                    ProgressView().controlSize(.small)
+                }
+            }
+            HStack(alignment: .firstTextBaseline) {
+                Text("\(percent)%").font(.title2.bold()).monospacedDigit()
+                Spacer()
+                Text("\(size(progress.doneBytes)) of \(size(progress.totalBytes))")
+                    .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            }
+            ProgressView(value: progress.fraction)
+                .tint(.blue)
+            HStack {
+                Text(library.isDownloadPaused ? "Paused · ready to resume" : phaseText)
+                Spacer()
+                if progress.bytesPerSecond > 0 && !library.isDownloadPaused {
+                    Text("\(size(UInt64(progress.bytesPerSecond)))/s")
+                        .monospacedDigit()
+                }
+            }
+            .font(.caption).foregroundStyle(.secondary)
+            if let status = library.downloadStatus {
+                Text(status).font(.caption).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 12) {
+                if library.isDownloadPaused {
+                    Button { library.resumeDownload() } label: {
+                        Label("Resume", systemImage: "play.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                } else if library.activeDownloadAppID != nil {
+                    Button { library.pauseDownload() } label: {
+                        Label("Pause", systemImage: "pause.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+        }
+        .padding(.vertical, 8)
     }
 }
 
