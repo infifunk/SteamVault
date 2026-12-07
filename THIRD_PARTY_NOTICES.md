@@ -15,7 +15,7 @@ Relevant upstream documentation:
 - [Steam library and downloads](https://github.com/willfaust/Madeira/blob/main/docs/STEAM_LIBRARY.md)
 - [Licensing audit](https://github.com/willfaust/Madeira/blob/main/THIRD-PARTY-NOTICES.md)
 
-The upstream provenance documentation records Jfishin's permission to use the Steam
+The upstream provenance documentation records camhawk’s permission to use the Steam
 module in Madeira. SteamVault preserves the upstream attribution and license notices.
 This notice is not legal advice.
 
