@@ -27,7 +27,7 @@ enum SteamInstallPaths {
     /// A library on an external drive (drive_c/External/<name>/...) counts too.
     static func isManaged(library: String) -> Bool {
         if library.caseInsensitiveCompare(libraryRelative) == .orderedSame { return true }
-        guard let parts = try? ExternalStoragePath.components(library) else { return false }
+        let parts = library.split(separator: "/").map(String.init)
         return parts.count >= 3 && parts[0] == "External" && parts.last == "steamapps"
     }
 }
