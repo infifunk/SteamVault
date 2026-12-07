@@ -83,7 +83,7 @@ struct ContentView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
                 if let featured = library.libraryApps.first {
-                    FeaturedGameCard(app: featured)
+                    FeaturedGameCard(app: featured, library: library)
                 } else {
                     welcomeCard
                 }
@@ -319,10 +319,11 @@ private struct AccountPage: View {
 
 private struct FeaturedGameCard: View {
     let app: SteamAppInfo
+    let library: SteamLibraryViewModel
     var body: some View {
         NavigationLink {
             // Navigation is supplied by the parent library stack.
-            GameDetailPage(app: app, library: nil)
+            GameDetailPage(app: app, library: library)
         } label: {
             ZStack(alignment: .bottomLeading) {
                 SteamArtwork(appID: app.appID, style: .hero)
@@ -369,10 +370,10 @@ private struct GameLibraryTile: View {
 
 private struct GameDetailPage: View {
     let app: SteamAppInfo
-    let library: SteamLibraryViewModel?
+    let library: SteamLibraryViewModel
     @State private var selectedSection = "Overview"
 
-    private var dlcItems: [SteamAppInfo] { library?.dlc(for: app.appID) ?? [] }
+    private var dlcItems: [SteamAppInfo] { library.dlc(for: app.appID) }
 
     var body: some View {
         ScrollView {
@@ -399,13 +400,13 @@ private struct GameDetailPage: View {
                 }
 
                 Button {
-                    library?.startDownload(appID: app.appID)
+                    library.startDownload(appID: app.appID)
                 } label: {
                     Label("Download Game", systemImage: "arrow.down.circle.fill")
                         .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(!(app.installableOnWindows) || library == nil || library?.activeDownloadAppID != nil)
+                .disabled(!(app.installableOnWindows) || library.activeDownloadAppID != nil)
 
                 Picker("Section", selection: $selectedSection) {
                     Text("Overview").tag("Overview")
@@ -438,8 +439,8 @@ private struct GameDetailPage: View {
                                     Spacer()
                                     if hasParentDepot || hasSeparateDepots {
                                         Toggle(item.name, isOn: Binding(
-                                            get: { library?.isDLCEnabled(item.appID, for: app.appID) ?? true },
-                                            set: { library?.setDLCEnabled($0, dlcID: item.appID, for: app.appID) }
+                                            get: { library.isDLCEnabled(item.appID, for: app.appID) },
+                                            set: { library.setDLCEnabled($0, dlcID: item.appID, for: app.appID) }
                                         ))
                                         .labelsHidden()
                                     } else {
@@ -465,7 +466,7 @@ private struct GameDetailPage: View {
                     }
                 }
 
-                if let status = library?.downloadStatus {
+                if let status = library.downloadStatus {
                     Text(status).font(.footnote).foregroundStyle(.secondary)
                 }
             }
@@ -513,10 +514,11 @@ private struct SteamArtwork: View {
             case .failure:
                 if style != .capsule {
                     AsyncImage(url: fallbackURL) { fallback in
-                        if let image = fallback.image {
-                            image.resizable().scaledToFill()
-                        } else {
-                            placeholder
+                        switch fallback {
+                        case .success(let image): image.resizable().scaledToFill()
+                        case .empty: ZStack { placeholder; ProgressView().tint(.white.opacity(0.8)) }
+                        case .failure: placeholder
+                        @unknown default: placeholder
                         }
                     }
                 } else { placeholder }
