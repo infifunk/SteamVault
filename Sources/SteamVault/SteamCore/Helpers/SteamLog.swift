@@ -7,7 +7,8 @@ enum SteamLog {
     static let tracing = false
     static func trace(_ message: @autoclosure () -> String) {
         guard tracing else { return }
-        logger.debug("\(message(), privacy: .private)")
+        let renderedMessage = message()
+        logger.debug("\(renderedMessage, privacy: .private)")
     }
     static func event(_ message: String) {
         logger.info("\(message, privacy: .private)")
