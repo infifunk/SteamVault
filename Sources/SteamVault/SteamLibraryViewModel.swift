@@ -13,6 +13,8 @@ final class SteamLibraryViewModel: ObservableObject {
     @Published private(set) var downloadProgress: SteamDownloadProgress?
     @Published private(set) var downloadStatus: String?
     @Published private(set) var activeDownloadAppID: UInt32?
+    @Published private(set) var lastDownloadAppID: UInt32?
+    @Published private(set) var isDownloadPaused = false
 
     private var session: SteamSession?
     private var fetcher: SteamLibraryFetcher?
@@ -88,14 +90,27 @@ final class SteamLibraryViewModel: ObservableObject {
         }
         let selectedDLC = enabledDLCByGame[appID] ?? Set(ownedDLCIDs(for: app))
         activeDownloadAppID = appID
-        downloadProgress = nil
+        lastDownloadAppID = appID
+        isDownloadPaused = false
+        if downloadProgress == nil { downloadProgress = SteamDownloadProgress() }
         downloadStatus = "Preparing Steam depots…"
         downloadTask = Task { await performDownload(appID: appID, selectedDLC: selectedDLC) }
     }
 
-    func cancelDownload() {
-        downloadStatus = "Cancelling… completed chunks will be kept for resume."
+    func pauseDownload() {
+        guard activeDownloadAppID != nil else { return }
+        isDownloadPaused = true
+        downloadStatus = "Pausing… completed chunks will be kept for resume."
         downloadTask?.cancel()
+    }
+
+    func cancelDownload() {
+        pauseDownload()
+    }
+
+    func resumeDownload() {
+        guard isDownloadPaused, let appID = lastDownloadAppID else { return }
+        startDownload(appID: appID)
     }
 
     private func performDownload(appID: UInt32, selectedDLC: Set<UInt32>) async {
@@ -156,13 +171,16 @@ final class SteamLibraryViewModel: ObservableObject {
                 }
             }
             if skippedDLC.isEmpty {
+                isDownloadPaused = false
                 downloadStatus = "Download complete: \(destination.lastPathComponent)"
             } else {
                 downloadStatus = "Game downloaded. DLC without a Windows depot was skipped: \(skippedDLC.joined(separator: ", "))"
             }
         } catch is CancellationError {
-            downloadStatus = "Download paused. Start it again to resume verified chunks."
+            isDownloadPaused = true
+            downloadStatus = "Paused. Resume to continue from verified chunks."
         } catch {
+            isDownloadPaused = false
             downloadStatus = "Download failed: \(SteamSignIn.message(error))"
         }
     }
