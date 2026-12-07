@@ -55,14 +55,13 @@ final class SteamLibraryViewModel: ObservableObject {
     func dlc(for appID: UInt32) -> [SteamAppInfo] {
         guard let app = supportedApps[appID] else { return [] }
         let ids = Set(app.knownDLC)
-        return ownedDLC.filter { ids.contains($0.appID) }.sorted {
+        return ownedDLC.filter { ids.contains($0.appID) || $0.parentID == appID }.sorted {
             $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
         }
     }
 
     private func ownedDLCIDs(for app: SteamAppInfo) -> [UInt32] {
-        let known = Set(app.knownDLC)
-        return ownedDLC.filter { known.contains($0.appID) }.map(\.appID)
+        dlc(for: app.appID).map(\.appID)
     }
 
     func isDLCEnabled(_ dlcID: UInt32, for appID: UInt32) -> Bool {
