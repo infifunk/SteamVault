@@ -89,10 +89,10 @@ final class SteamLibraryViewModel: ObservableObject {
             return
         }
         let selectedDLC = enabledDLCByGame[appID] ?? Set(ownedDLCIDs(for: app))
+        if lastDownloadAppID != appID { downloadProgress = SteamDownloadProgress() }
         activeDownloadAppID = appID
         lastDownloadAppID = appID
         isDownloadPaused = false
-        if downloadProgress == nil { downloadProgress = SteamDownloadProgress() }
         downloadStatus = "Preparing Steam depots…"
         downloadTask = Task { await performDownload(appID: appID, selectedDLC: selectedDLC) }
     }
