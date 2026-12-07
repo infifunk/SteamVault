@@ -126,7 +126,40 @@ final class SteamLibraryViewModel: ObservableObject {
                                                         selectedDLC: selectedDLC) { [weak self] progress in
                 Task { @MainActor in self?.downloadProgress = progress }
             }
-            downloadStatus = "Download complete: \(destination.lastPathComponent)"
+
+            // Most DLC is represented by depots tagged to the parent game.
+            // Some publishers instead put the DLC payload in the DLC app's
+            // own product info. Download those as their own Steam app package
+            // into the same library; its own installDir and appmanifest are
+            // preserved exactly as Steam metadata describes them.
+            let separateDLCApps = dlc(for: appID).filter { item in
+                selectedDLC.contains(item.appID) &&
+                !app.depots.contains(where: { $0.dlcAppID == item.appID }) &&
+                !item.depots.isEmpty
+            }
+            var skippedDLC: [String] = []
+            for ownedDLCApp in separateDLCApps {
+                try Task.checkCancellation()
+                guard let dlcApp = try await libraryFetcher.fetchInstallInfo(appID: ownedDLCApp.appID) else {
+                    skippedDLC.append(ownedDLCApp.name)
+                    continue
+                }
+                guard !dlcApp.installDepots().isEmpty else {
+                    skippedDLC.append(ownedDLCApp.name)
+                    continue
+                }
+                downloadStatus = "Downloading DLC package: \(dlcApp.name)"
+                _ = try await engine.install(dlcApp, steamApps: steamApps,
+                                             ownedDepots: { ownedDepots },
+                                             selectedDLC: []) { [weak self] progress in
+                    Task { @MainActor in self?.downloadProgress = progress }
+                }
+            }
+            if skippedDLC.isEmpty {
+                downloadStatus = "Download complete: \(destination.lastPathComponent)"
+            } else {
+                downloadStatus = "Game downloaded. DLC without a Windows depot was skipped: \(skippedDLC.joined(separator: ", "))"
+            }
         } catch is CancellationError {
             downloadStatus = "Download paused. Start it again to resume verified chunks."
         } catch {

@@ -200,16 +200,18 @@ struct ContentView: View {
                     VStack(spacing: 9) {
                         ForEach(dlc, id: \.appID) { item in
                             let hasGameDepot = app.depots.contains { $0.dlcAppID == item.appID }
+                            let hasDLCAppDepots = !item.depots.isEmpty
+                            let canDownload = hasGameDepot || hasDLCAppDepots
                             HStack(spacing: 10) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(item.name.isEmpty ? "DLC App \(item.appID)" : item.name)
                                         .font(.system(size: 11, weight: .medium)).foregroundStyle(.white)
-                                    Text(hasGameDepot ? "SEPARATE DLC DEPOT" : "NO SEPARATE GAME DEPOT")
+                                    Text(hasGameDepot ? "GAME DLC DEPOT" : (hasDLCAppDepots ? "SEPARATE DLC APP PACKAGE" : "UNLOCK-ONLY DLC"))
                                         .font(.system(size: 8, design: .monospaced))
-                                        .foregroundStyle(hasGameDepot ? .cyan.opacity(0.8) : .white.opacity(0.4))
+                                        .foregroundStyle(canDownload ? .cyan.opacity(0.8) : .white.opacity(0.4))
                                 }
                                 Spacer()
-                                if hasGameDepot {
+                                if canDownload {
                                     Toggle("Include DLC", isOn: Binding(
                                         get: { library.isDLCEnabled(item.appID, for: app.appID) },
                                         set: { library.setDLCEnabled($0, dlcID: item.appID, for: app.appID) }
@@ -217,7 +219,7 @@ struct ContentView: View {
                                     .labelsHidden()
                                     .tint(.cyan)
                                 } else {
-                                    Text("NO DOWNLOAD")
+                                    Text("NO FILES")
                                         .font(.system(size: 8, weight: .bold, design: .monospaced))
                                         .foregroundStyle(.white.opacity(0.35))
                                 }

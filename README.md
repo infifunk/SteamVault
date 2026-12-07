@@ -16,7 +16,7 @@ SteamVault is an iOS-native **Steam library content installer/downloader**. It d
 
 ## Important content-selection behavior
 
-Steam DLC is not always a separate file payload. When Steam publishes a depot tagged for a DLC App ID, the DLC checkbox controls whether that depot is included. Some DLC only unlocks content already present in a base-game depot; that content cannot be removed as a separate download because Steam does not publish a separate DLC depot for it. DLC whose files exist only in the DLC app's own product-info depot list is not yet merged into the parent game's install; it is shown as having no separate game depot rather than falsely claiming it was included.
+Steam DLC is not always a separate file payload. When Steam publishes a depot tagged for a DLC App ID, the DLC checkbox controls whether that depot is included. Some DLC only unlocks content already present in a base-game depot; that content cannot be removed as a separate download because Steam does not publish a separate DLC depot for it. DLC whose files exist only in the DLC app's own product-info depot list is downloaded as its own Steam app package, using its own install directory and app manifest. Unlock-only DLC with no separate payload is shown as having no files.
 
 The current depot target is **Windows content**. The library can display owned apps that do not publish a supported Windows depot, but their download action is disabled. A future platform selector is needed for macOS/Linux-only depots.
 
