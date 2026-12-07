@@ -51,7 +51,7 @@ struct ContentView: View {
                     .font(.system(size: 28, weight: .black, design: .rounded))
                     .tracking(2)
                     .foregroundStyle(.white)
-                Text("STEAM GAME CONTENT DOWNLOADER")
+                Text("STEAM GAME CONTENT DOWNLOADER  •  v0.0.1")
                     .font(.system(size: 9, weight: .bold, design: .monospaced))
                     .tracking(1.5)
                     .foregroundStyle(.cyan)
