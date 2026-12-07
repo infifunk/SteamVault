@@ -2,19 +2,20 @@
 
 SteamVault is an iOS-native **Steam game content downloader**. It does not emulate Windows, launch games, or require JIT.
 
-The first supported targets are Fallout 4 (App ID 377160) and Fallout 3 (App ID 22300). The intended output is the original Steam game files for separate preservation and native-port research.
+Initial supported targets are Fallout 4 (App ID 377160) and Fallout 3 (App ID 22300). The goal is to download original Steam game files for separate preservation and native-port research.
 
 ## Current implementation status
 
-**Native Steam account and library milestone.**
+**Native Steam account, library, and depot-download foundation.**
 - Steam QR sign-in and account/password sign-in with Steam Guard support.
-- Password is submitted directly to Steam for authentication; it is not saved.
-- Steam refresh/access tokens are stored in the iOS Keychain using a SteamVault-specific service name.
+- Passwords are submitted directly to Steam and are not saved.
+- Steam refresh/access tokens are stored in the iOS Keychain under a SteamVault-specific service.
 - Native Steam CM session and owned package/license list retrieval.
-- Steam PICS app metadata retrieval, including the account's owned DLC app records.
-- Fallout 4's listed DLC and account-owned DLC are displayed separately from the base game.
+- Steam PICS app metadata, including owned DLC app records.
+- Base-game depot selection and Steam content download pipeline, including manifests, depot keys, chunk decryption/decompression, integrity checks, retries, and resumable chunk journals.
+- Downloaded files are stored in the app's Documents/Downloads folder, visible in Files.
 
-**Not implemented yet:** depot download orchestration, depot key/manifest retrieval, chunk download/decryption, resume journals, integrity verification, storage sizing, and Files export. The current build must not be described as a working game downloader until those pieces are integrated and tested against Steam.
+**Verification status:** GitHub Actions simulator compilation is the next check for this integration. A successful simulator build does not prove live Steam authentication or a real Fallout download. The first live test must be done with the user's own Steam account and device.
 
 ## Project principles
 
@@ -23,9 +24,9 @@ The first supported targets are Fallout 4 (App ID 377160) and Fallout 3 (App ID 
 - Never share Steam passwords, Steam Guard codes, refresh tokens, or access tokens in chat or source control.
 - Store tokens in Keychain; never log credentials or authentication payloads.
 - Download only content Steam authorizes for the signed-in account.
-- Keep App IDs, DLC App IDs, and Depot IDs as distinct identifiers. A DLC app can share base-game depots or have separate DLC depots.
-- Downloads will be resumable, verified, and exportable through Files.
-- iOS background-transfer limits and free-space requirements must be shown clearly.
+- Keep App IDs, DLC App IDs, and Depot IDs as distinct identifiers. DLC can share base-game depots or have separate DLC depots.
+- Downloads are resumable and files are checked against Steam's manifest.
+- The optional local-PC peer transfer path is disabled; SteamVault uses Steam's content servers.
 
 ## Build
 
@@ -37,19 +38,19 @@ xcodegen generate
 xcodebuild -project SteamVault.xcodeproj -scheme SteamVault -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO build
 ```
 
-GitHub Actions builds the unsigned iOS Simulator target. A simulator build is not a signed device IPA and does not prove live Steam authentication or downloading works.
+GitHub Actions builds an unsigned iOS Simulator target. A simulator build is not a signed device IPA.
 
 ## Steam implementation and licensing
 
-The native Steam authentication/session/library/VDF components are derived from the SwiftSteam code in [willfaust/Madeira](https://github.com/willfaust/Madeira), which credits Jfishin and 125hz. Original SPDX and copyright notices are retained in source files. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [LICENSE](LICENSE), and [LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md).
+Native Steam authentication/session/library/depot components are derived from the SwiftSteam implementation in [willfaust/Madeira](https://github.com/willfaust/Madeira), which credits Jfishin and 125hz. Original SPDX and copyright notices are retained. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [LICENSE](LICENSE), and [LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md). The bundled educational Zstandard decoder retains its BSD-3-Clause notice in [LICENSES/ZSTD-BSD.txt](LICENSES/ZSTD-BSD.txt).
 
 SteamVault is distributed under GPL-3.0-or-later for the combined derivative implementation. SteamVault is independent and is not affiliated with Valve. Steam and Fallout trademarks and game content belong to their respective owners.
 
 ## Roadmap
 
-1. Native Steam authentication and account-owned library — implemented in this milestone; live account verification still required.
+1. Native Steam authentication and account-owned library.
 2. Fallout 4 base-game and owned-DLC depot selection.
 3. Depot keys, manifest request codes, Steam content server discovery.
 4. Chunk download, decryption/decompression, SHA-1 verification, retry and resume.
 5. Download queue, pause/resume, storage management, and Files export.
-6. Device testing and signed IPA packaging.
+6. Live Steam account testing, device verification, and signed IPA packaging.
