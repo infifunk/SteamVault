@@ -72,7 +72,7 @@ final class SteamLibraryViewModel: ObservableObject {
     func setDLCEnabled(_ enabled: Bool, dlcID: UInt32, for appID: UInt32) {
         guard dlc(for: appID).contains(where: { $0.appID == dlcID }) else { return }
         SteamDLC.setOn(Int(dlcID), enabled, for: Int(appID))
-        var selected = enabledDLCByGame[appID] ?? Set(ownedDLCIDs(for: supportedApps[appID] ?? SteamAppInfo(appID: appID)))
+        var selected = enabledDLCByGame[appID] ?? Set(dlc(for: appID).map(\.appID))
         if enabled { selected.insert(dlcID) } else { selected.remove(dlcID) }
         enabledDLCByGame[appID] = selected
     }
