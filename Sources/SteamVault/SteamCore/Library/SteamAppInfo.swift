@@ -655,12 +655,16 @@ enum SteamLanguage {
 
     /// The chosen language, or nil when it follows the device.
     static var chosen: String? {
-        guard let value = MadeiraConfig.get(configKey)?.lowercased(), all.contains(where: { $0.code == value }) else { return nil }
+        guard let value = UserDefaults.standard.string(forKey: configKey)?.lowercased(), all.contains(where: { $0.code == value }) else { return nil }
         return value
     }
 
     static func choose(_ code: String?) {
-        MadeiraConfig.set(configKey, code)
+        if let code {
+            UserDefaults.standard.set(code, forKey: configKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: configKey)
+        }
         SteamLog.event("[steam-language] setting=\(code ?? "device") download=\(download)")
     }
 
