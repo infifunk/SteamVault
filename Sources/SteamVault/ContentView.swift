@@ -60,7 +60,7 @@ struct ContentView: View {
     }
 
     private var libraryScreen: some View {
-        ScrollView {
+        ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 26) {
                 if let featured = library.libraryApps.first {
                     FeaturedShelf(app: featured, library: library)
@@ -102,11 +102,14 @@ struct ContentView: View {
                     Text(error).font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            .padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 28)
+             .padding(.horizontal, 18)
+            .padding(.top, 12)
+            .padding(.bottom, 28)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxWidth: .infinity)
         .background(Color(uiColor: .systemGroupedBackground))
         .refreshable { await library.refresh() }
-        .searchable(text: $search, prompt: "Search your games")
     }
 }
 
@@ -402,26 +405,33 @@ private struct SteamArtwork: View {
     private var fallback: URL? { URL(string: "https://cdn.akamai.steamstatic.com/steam/apps/\(appID)/header.jpg") }
 
     var body: some View {
-        AsyncImage(url: url) { phase in
-            switch phase {
-            case .success(let image): image.resizable().scaledToFill()
-            case .failure:
-                if kind == .capsule { placeholder }
-                else {
-                    AsyncImage(url: fallback) { fallbackPhase in
-                        switch fallbackPhase {
-                        case .success(let image): image.resizable().scaledToFill()
-                        case .empty: ZStack { placeholder; ProgressView() }
-                        case .failure: placeholder
-                        @unknown default: placeholder
+        GeometryReader { geometry in
+            AsyncImage(url: url) { phase in
+                switch phase {
+                case .success(let image):
+                    image.resizable().scaledToFill()
+                case .failure:
+                    if kind == .capsule {
+                        placeholder
+                    } else {
+                        AsyncImage(url: fallback) { fallbackPhase in
+                            switch fallbackPhase {
+                            case .success(let image): image.resizable().scaledToFill()
+                            case .empty: ZStack { placeholder; ProgressView() }
+                            case .failure: placeholder
+                            @unknown default: placeholder
+                            }
                         }
                     }
+                case .empty:
+                    ZStack { placeholder; ProgressView() }
+                @unknown default:
+                    placeholder
                 }
-            case .empty: ZStack { placeholder; ProgressView() }
-            @unknown default: placeholder
             }
+            .frame(width: geometry.size.width, height: geometry.size.height)
+            .clipped()
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
     }
 
     private var placeholder: some View {
