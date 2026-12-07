@@ -111,8 +111,11 @@ class SteamLibraryFetcher {
         try Task.checkCancellation()
         var owners: [UInt32: SteamAppInfo] = [appID: app]
         var visited: Set<UInt32> = [appID], references = Set<String>()
+        // Resolve shared metadata for both base-game and DLC-tagged depots.
+        // DLC depots must not be filtered out here: the user's SteamDLC
+        // selection is applied later by the installer.
         func eligible(_ d: SteamAppInfo.DepotInfo) -> Bool {
-            !d.isSharedInstall && d.dlcAppID == nil && d.supports(os: "windows") &&
+            !d.isSharedInstall && d.supports(os: "windows") &&
                 !d.lowViolence && (d.language.isEmpty || ["english", SteamLanguage.download(for: appID)].contains(d.language.lowercased()))
         }
         var pending = app.depots.filter { eligible($0) && $0.publicManifestID == nil && $0.fromApp != nil }
@@ -144,6 +147,7 @@ class SteamLibraryFetcher {
             }
             if changed == 0 { break }
         }
+        app.dlcOff = SteamDLC.offApps(Int(appID))
         let resolved = app.inheritDepots(from: owners)
         let missing = app.depots.filter { eligible($0) && $0.fromApp != nil && $0.publicManifestID == nil }
         SteamLog.event("[steam-shared] app=\(appID) owners=\(visited.count - 1) resolved=\(resolved) missing=\(missing.count)")
@@ -154,7 +158,7 @@ class SteamLibraryFetcher {
         if !redist.isEmpty {
             SteamLog.event("[steam-redist] app=\(appID) depots=\(redist.map { "\($0.depotID)<\($0.fromApp!)" }.joined(separator: ","))")
         }
-        for id in Set(app.installDepots().compactMap(\.fromApp) + redist.compactMap(\.fromApp)).subtracting([appID]).sorted() {
+        for id in Set(app.depots.filter { !$0.isSharedInstall }.compactMap(\.fromApp) + redist.compactMap(\.fromApp)).subtracting([appID]).sorted() {
             try Task.checkCancellation()
             if owners[id] == nil {
                 guard owners.count <= 64 else { break }

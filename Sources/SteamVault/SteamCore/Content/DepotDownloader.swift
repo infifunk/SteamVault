@@ -95,10 +95,16 @@ final class DepotDownloader {
     /// Download an app into `steamApps/common/<installdir>` and write its
     /// appmanifest. Returns the install folder. Throws CancellationError when
     /// the calling task is cancelled; completed chunks stay journaled.
-    func install(_ app: SteamAppInfo, steamApps: URL,
+    func install(_ sourceApp: SteamAppInfo, steamApps: URL,
                  ownedDepots: @escaping () async -> Set<UInt32>? = { nil },
+                 selectedDLC: Set<UInt32>? = nil,
                  progress report: @escaping (SteamDownloadProgress) -> Void) async throws -> URL {
-        // DLC depots come along when the account's licenses include them.
+        var app = sourceApp
+        if let selectedDLC {
+            app.dlcOff = Set(app.knownDLC).subtracting(selectedDLC)
+        }
+        // DLC depots come along only when the account owns them and the
+        // player has left that DLC enabled for this game's installation.
         var ownedDLC: Set<UInt32> = []
         if app.depots.contains(where: { $0.dlcAppID != nil }) { ownedDLC = await ownedDepots() ?? [] }
         let depots = app.installDepots(ownedDLC: ownedDLC)

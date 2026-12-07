@@ -6,8 +6,10 @@ final class SteamLibraryViewModel: ObservableObject {
     @Published private(set) var isLoading = false
     @Published private(set) var accountName: String?
     @Published private(set) var errorMessage: String?
+    @Published private(set) var libraryApps: [SteamAppInfo] = []
     @Published private(set) var supportedApps: [UInt32: SteamAppInfo] = [:]
     @Published private(set) var ownedDLC: [SteamAppInfo] = []
+    @Published private(set) var enabledDLCByGame: [UInt32: Set<UInt32>] = [:]
     @Published private(set) var downloadProgress: SteamDownloadProgress?
     @Published private(set) var downloadStatus: String?
     @Published private(set) var activeDownloadAppID: UInt32?
@@ -19,8 +21,10 @@ final class SteamLibraryViewModel: ObservableObject {
     func refresh() async {
         guard SteamSignIn.isSignedIn else {
             accountName = nil
+            libraryApps = []
             supportedApps = [:]
             ownedDLC = []
+            enabledDLCByGame = [:]
             errorMessage = nil
             return
         }
@@ -32,25 +36,62 @@ final class SteamLibraryViewModel: ObservableObject {
         do {
             let libraryFetcher = try await connectedFetcher()
             let games = try await libraryFetcher.fetchOwnedApps()
-            let supportedIDs: Set<UInt32> = [22300, 377160]
-            supportedApps = Dictionary(uniqueKeysWithValues: games.filter { supportedIDs.contains($0.appID) }.map { ($0.appID, $0) })
+            let ordered = games.sorted {
+                $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+            }
+            libraryApps = ordered
+            supportedApps = Dictionary(uniqueKeysWithValues: ordered.map { ($0.appID, $0) })
             ownedDLC = libraryFetcher.ownedDLC
+            enabledDLCByGame = Dictionary(uniqueKeysWithValues: ordered.map { game in
+                let owned = Set(ownedDLCIDs(for: game))
+                return (game.appID, owned.subtracting(SteamDLC.offApps(Int(game.appID))))
+            })
             accountName = SteamSignIn.accountName
         } catch {
             errorMessage = SteamSignIn.message(error)
         }
     }
 
+    func dlc(for appID: UInt32) -> [SteamAppInfo] {
+        guard let app = supportedApps[appID] else { return [] }
+        let ids = Set(app.knownDLC)
+        return ownedDLC.filter { ids.contains($0.appID) }.sorted {
+            $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        }
+    }
+
+    private func ownedDLCIDs(for app: SteamAppInfo) -> [UInt32] {
+        let known = Set(app.knownDLC)
+        return ownedDLC.filter { known.contains($0.appID) }.map(\.appID)
+    }
+
+    func isDLCEnabled(_ dlcID: UInt32, for appID: UInt32) -> Bool {
+        enabledDLCByGame[appID]?.contains(dlcID) ?? true
+    }
+
+    func setDLCEnabled(_ enabled: Bool, dlcID: UInt32, for appID: UInt32) {
+        guard dlc(for: appID).contains(where: { $0.appID == dlcID }) else { return }
+        SteamDLC.setOn(Int(dlcID), enabled, for: Int(appID))
+        var selected = enabledDLCByGame[appID] ?? Set(ownedDLCIDs(for: supportedApps[appID] ?? SteamAppInfo(appID: appID)))
+        if enabled { selected.insert(dlcID) } else { selected.remove(dlcID) }
+        enabledDLCByGame[appID] = selected
+    }
+
     func startDownload(appID: UInt32) {
         guard activeDownloadAppID == nil else { return }
-        guard supportedApps[appID] != nil else {
-            downloadStatus = "Steam has not confirmed ownership of this game."
+        guard let app = supportedApps[appID] else {
+            downloadStatus = "This app is not present in the current Steam library."
             return
         }
+        guard app.installableOnWindows else {
+            downloadStatus = "This title does not publish a supported Windows depot for the current installer."
+            return
+        }
+        let selectedDLC = enabledDLCByGame[appID] ?? Set(ownedDLCIDs(for: app))
         activeDownloadAppID = appID
         downloadProgress = nil
         downloadStatus = "Preparing Steam depots…"
-        downloadTask = Task { await performDownload(appID: appID) }
+        downloadTask = Task { await performDownload(appID: appID, selectedDLC: selectedDLC) }
     }
 
     func cancelDownload() {
@@ -58,28 +99,32 @@ final class SteamLibraryViewModel: ObservableObject {
         downloadTask?.cancel()
     }
 
-    private func performDownload(appID: UInt32) async {
+    private func performDownload(appID: UInt32, selectedDLC: Set<UInt32>) async {
         defer {
             activeDownloadAppID = nil
             downloadTask = nil
         }
         do {
             let libraryFetcher = try await connectedFetcher()
-            guard let app = try await libraryFetcher.fetchInstallInfo(appID: appID) else {
+            guard var app = try await libraryFetcher.fetchInstallInfo(appID: appID) else {
                 throw SteamError.depotNotFound(appID)
             }
+            app.dlcOff = Set(ownedDLCIDs(for: app)).subtracting(selectedDLC)
             let ownedDepots = try await libraryFetcher.ownedDepotIDs()
             guard let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
                 throw SteamError.chunkDownloadFailed("The app's Documents folder is unavailable.")
             }
-            let folderName = appID == 377160 ? "Fallout 4 [377160]" : "Fallout 3 [22300]"
+            let installName = SteamInstallFiles.safeFolderName(app.installDir.isEmpty ? app.name : app.installDir)
+            let folderName = "\(installName) [\(appID)]"
             let gameRoot = documents.appendingPathComponent("Downloads", isDirectory: true)
                 .appendingPathComponent(folderName, isDirectory: true)
             let steamApps = gameRoot.appendingPathComponent("steamapps", isDirectory: true)
             try FileManager.default.createDirectory(at: steamApps, withIntermediateDirectories: true)
 
             let engine = DepotDownloader(session: session!)
-            let destination = try await engine.install(app, steamApps: steamApps, ownedDepots: { ownedDepots }) { [weak self] progress in
+            let destination = try await engine.install(app, steamApps: steamApps,
+                                                        ownedDepots: { ownedDepots },
+                                                        selectedDLC: selectedDLC) { [weak self] progress in
                 Task { @MainActor in self?.downloadProgress = progress }
             }
             downloadStatus = "Download complete: \(destination.lastPathComponent)"
@@ -104,17 +149,5 @@ final class SteamLibraryViewModel: ObservableObject {
         let newFetcher = SteamLibraryFetcher(session: activeSession)
         fetcher = newFetcher
         return newFetcher
-    }
-
-    func dlc(for appID: UInt32) -> [SteamAppInfo] {
-        guard let app = supportedApps[appID] else { return [] }
-        let ids = Set(app.dlcList)
-        return ownedDLC.filter { ids.contains($0.appID) }.sorted {
-            $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
-        }
-    }
-
-    func totalDLC(for appID: UInt32) -> Int {
-        supportedApps[appID]?.dlcList.count ?? 0
     }
 }

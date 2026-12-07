@@ -1,20 +1,18 @@
 import SwiftUI
 
-private struct SupportedGame: Identifiable {
-    let appID: UInt32
-    let title: String
-    let edition: String
-    var id: UInt32 { appID }
-
-    static let all = [
-        SupportedGame(appID: 377160, title: "Fallout 4", edition: "Game of the Year Edition"),
-        SupportedGame(appID: 22300, title: "Fallout 3", edition: "Game of the Year Edition")
-    ]
-}
-
 struct ContentView: View {
     @StateObject private var library = SteamLibraryViewModel()
     @State private var showingSignIn = false
+    @State private var searchText = ""
+    @State private var expandedApps: Set<UInt32> = []
+
+    private var filteredApps: [SteamAppInfo] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return library.libraryApps }
+        return library.libraryApps.filter {
+            $0.name.localizedCaseInsensitiveContains(query) || String($0.appID).contains(query)
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -24,7 +22,7 @@ struct ContentView: View {
                     VStack(alignment: .leading, spacing: 20) {
                         header
                         accountCard
-                        supportedGames
+                        librarySection
                         storageCard
                         footer
                     }
@@ -51,9 +49,9 @@ struct ContentView: View {
                     .font(.system(size: 28, weight: .black, design: .rounded))
                     .tracking(2)
                     .foregroundStyle(.white)
-                Text("STEAM GAME CONTENT DOWNLOADER  •  v0.0.1")
+                Text("UNIVERSAL STEAM CONTENT INSTALLER  •  v0.0.1")
                     .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .tracking(1.5)
+                    .tracking(1.2)
                     .foregroundStyle(.cyan)
             }
             Spacer()
@@ -92,7 +90,7 @@ struct ContentView: View {
             } else {
                 Text("Connect your Steam library")
                     .font(.system(size: 19, weight: .bold)).foregroundStyle(.white)
-                Text("SteamVault checks your account's real licenses and DLC. Credentials stay on your device and are sent directly to Steam.")
+                Text("Sign in to load your owned Steam games and licensed DLC. Credentials stay on your device and are sent directly to Steam.")
                     .font(.system(size: 12)).foregroundStyle(.white.opacity(0.58))
                 Button { showingSignIn = true } label: {
                     Label("CONNECT STEAM ACCOUNT", systemImage: "lock.open.fill")
@@ -115,104 +113,136 @@ struct ContentView: View {
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(.cyan.opacity(0.18), lineWidth: 1))
     }
 
-    private var supportedGames: some View {
+    private var librarySection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("SUPPORTED GAMES")
+                Text("YOUR STEAM LIBRARY")
                     .font(.system(size: 11, weight: .bold, design: .monospaced))
                     .tracking(1.4).foregroundStyle(.white.opacity(0.7))
                 Spacer()
-                Text(library.accountName == nil ? "AWAITING STEAM" : "LIVE OWNERSHIP")
+                Text("\(library.libraryApps.count) GAMES")
                     .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .foregroundStyle(.cyan.opacity(0.8))
+                    .foregroundStyle(.cyan.opacity(0.85))
             }
-            ForEach(SupportedGame.all) { game in gameCard(game) }
+            if !library.libraryApps.isEmpty {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.white.opacity(0.45))
+                    TextField("Search games or App IDs", text: $searchText)
+                        .font(.system(size: 13))
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .foregroundStyle(.white)
+                }
+                .padding(11)
+                .background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 11))
+            }
+            if library.accountName == nil {
+                Text("Sign in to view your Steam library.")
+                    .font(.footnote).foregroundStyle(.white.opacity(0.45))
+            } else if library.isLoading && library.libraryApps.isEmpty {
+                ProgressView("Loading owned games…").tint(.cyan).foregroundStyle(.white.opacity(0.65))
+            } else if filteredApps.isEmpty {
+                Text(searchText.isEmpty ? "No playable apps were returned by Steam." : "No matching games.")
+                    .font(.footnote).foregroundStyle(.white.opacity(0.45))
+            } else {
+                ForEach(filteredApps, id: \.appID) { app in
+                    gameCard(app)
+                }
+            }
         }
     }
 
-    private func gameCard(_ game: SupportedGame) -> some View {
-        let app = library.supportedApps[game.appID]
-        let dlc = library.dlc(for: game.appID)
-        let owned = app != nil
+    private func gameCard(_ app: SteamAppInfo) -> some View {
+        let dlc = library.dlc(for: app.appID)
+        let expanded = expandedApps.contains(app.appID)
+        let installable = app.installableOnWindows
         return VStack(alignment: .leading, spacing: 11) {
-            HStack(spacing: 13) {
+            HStack(spacing: 12) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 12)
                         .fill(LinearGradient(colors: [.cyan.opacity(0.20), .black.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .frame(width: 56, height: 64)
-                    Image(systemName: "gamecontroller.fill").font(.system(size: 23)).foregroundStyle(.cyan)
+                        .frame(width: 52, height: 58)
+                    Image(systemName: app.type == .demo ? "play.rectangle.fill" : "gamecontroller.fill")
+                        .font(.system(size: 21)).foregroundStyle(.cyan)
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(game.title).font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
-                    Text(game.edition).font(.system(size: 11)).foregroundStyle(.white.opacity(0.55))
-                    Text("APP ID  \(game.appID)")
+                    Text(app.name.isEmpty ? "Steam App \(app.appID)" : app.name)
+                        .font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
+                        .lineLimit(2)
+                    Text("\(app.type.rawValue.isEmpty ? "Steam app" : app.type.rawValue)  •  APP ID \(app.appID)")
                         .font(.system(size: 9, weight: .medium, design: .monospaced))
                         .foregroundStyle(.cyan.opacity(0.8))
                 }
-                Spacer()
-                Text(library.accountName == nil ? "—" : (owned ? "OWNED" : "NOT OWNED"))
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .foregroundStyle(owned ? .green : .orange)
+                Spacer(minLength: 4)
+                Text(installable ? "READY" : "NO WINDOWS DEPOT")
+                    .font(.system(size: 8, weight: .bold, design: .monospaced))
+                    .foregroundStyle(installable ? .green : .orange)
             }
 
-            if owned && game.appID == 377160 {
-                Divider().overlay(.white.opacity(0.08))
-                HStack {
-                    Text("OWNED DLC").font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .foregroundStyle(.white.opacity(0.65))
-                    Spacer()
-                    Text("\(dlc.count) / \(library.totalDLC(for: game.appID))")
-                        .font(.system(size: 12, weight: .bold, design: .monospaced)).foregroundStyle(.cyan)
+            HStack(spacing: 8) {
+                Button {
+                    if expanded { expandedApps.remove(app.appID) } else { expandedApps.insert(app.appID) }
+                } label: {
+                    Label(expanded ? "Hide DLC" : "DLC OPTIONS", systemImage: "shippingbox")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
                 }
-                ForEach(dlc, id: \.appID) { item in
-                    HStack(spacing: 8) {
-                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                        Text(item.name.isEmpty ? "DLC \(item.appID)" : item.name)
-                            .font(.system(size: 11)).foregroundStyle(.white.opacity(0.8))
-                        Spacer()
-                        Text("LICENSED").font(.system(size: 8, weight: .bold, design: .monospaced))
-                            .foregroundStyle(.green.opacity(0.8))
-                    }
-                }
+                .buttonStyle(.bordered).tint(.cyan)
+                Text("\(dlc.filter { library.isDLCEnabled($0.appID, for: app.appID) }.count)/\(dlc.count) owned DLC selected")
+                    .font(.system(size: 9, design: .monospaced)).foregroundStyle(.white.opacity(0.55))
+                Spacer(minLength: 0)
+            }
+
+            if expanded {
                 if dlc.isEmpty {
-                    Text("No Fallout 4 DLC licenses were returned by Steam.")
+                    Text("Steam did not return any owned DLC for this app.")
                         .font(.footnote).foregroundStyle(.white.opacity(0.45))
-                }
-            }
-
-            if owned {
-                if library.activeDownloadAppID == game.appID {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ProgressView(value: library.downloadProgress?.fraction ?? 0)
+                } else {
+                    VStack(spacing: 9) {
+                        ForEach(dlc, id: \.appID) { item in
+                            Toggle(isOn: Binding(
+                                get: { library.isDLCEnabled(item.appID, for: app.appID) },
+                                set: { library.setDLCEnabled($0, dlcID: item.appID, for: app.appID) }
+                            )) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.name.isEmpty ? "DLC App \(item.appID)" : item.name)
+                                        .font(.system(size: 11, weight: .medium)).foregroundStyle(.white)
+                                    Text("DLC APP ID \(item.appID)")
+                                        .font(.system(size: 8, design: .monospaced)).foregroundStyle(.white.opacity(0.4))
+                                }
+                            }
                             .tint(.cyan)
-                        HStack {
-                            Text(downloadCaption)
-                                .font(.system(size: 10, design: .monospaced))
-                                .foregroundStyle(.white.opacity(0.7))
-                            Spacer()
-                            Button("Cancel") { library.cancelDownload() }
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(.orange)
                         }
                     }
-                } else {
-                    Button {
-                        library.startDownload(appID: game.appID)
-                    } label: {
-                        Label("DOWNLOAD GAME FILES", systemImage: "arrow.down.circle.fill")
-                            .font(.system(size: 11, weight: .bold, design: .monospaced))
-                            .frame(maxWidth: .infinity).padding(.vertical, 12)
-                            .background(.cyan.opacity(0.15), in: RoundedRectangle(cornerRadius: 11))
+                    .padding(11)
+                    .background(Color.black.opacity(0.18), in: RoundedRectangle(cornerRadius: 10))
+                }
+            }
+
+            if library.activeDownloadAppID == app.appID {
+                VStack(alignment: .leading, spacing: 8) {
+                    ProgressView(value: library.downloadProgress?.fraction ?? 0).tint(.cyan)
+                    HStack {
+                        Text(downloadCaption)
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(.white.opacity(0.7))
+                        Spacer()
+                        Button("Cancel") { library.cancelDownload() }
+                            .font(.system(size: 10, weight: .semibold)).foregroundStyle(.orange)
                     }
-                    .buttonStyle(.plain)
-                    .disabled(library.activeDownloadAppID != nil)
                 }
-                if let status = library.downloadStatus {
-                    Text(status).font(.system(size: 10)).foregroundStyle(.white.opacity(0.55))
-                        .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Button { library.startDownload(appID: app.appID) } label: {
+                    Label("DOWNLOAD GAME + SELECTED DLC", systemImage: "arrow.down.circle.fill")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .frame(maxWidth: .infinity).padding(.vertical, 12)
+                        .background(.cyan.opacity(0.15), in: RoundedRectangle(cornerRadius: 11))
                 }
-                Label("Steam ownership verified", systemImage: "checkmark.seal.fill")
-                    .font(.system(size: 10, weight: .medium)).foregroundStyle(.green.opacity(0.9))
+                .buttonStyle(.plain)
+                .disabled(!installable || library.activeDownloadAppID != nil)
+            }
+            if let status = library.downloadStatus, library.activeDownloadAppID == nil || library.activeDownloadAppID == app.appID {
+                Text(status).font(.system(size: 10)).foregroundStyle(.white.opacity(0.55))
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(13)
@@ -220,7 +250,7 @@ struct ContentView: View {
     }
 
     private var downloadCaption: String {
-        guard let progress = library.downloadProgress else { return "Preparing manifests…" }
+        guard let progress = library.downloadProgress else { return "Preparing Steam manifests…" }
         let done = ByteCountFormatter.string(fromByteCount: Int64(clamping: progress.doneBytes), countStyle: .file)
         let total = ByteCountFormatter.string(fromByteCount: Int64(clamping: progress.totalBytes), countStyle: .file)
         return "\(progress.phase.rawValue.uppercased())  \(done) / \(total)"
@@ -243,10 +273,10 @@ struct ContentView: View {
 
     private var footer: some View {
         VStack(spacing: 5) {
-            Text("AUTHENTICATE  •  VERIFY  •  DOWNLOAD")
+            Text("AUTHENTICATE  •  SELECT  •  DOWNLOAD  •  VERIFY")
                 .font(.system(size: 9, weight: .bold, design: .monospaced))
-                .tracking(1.2).foregroundStyle(.cyan.opacity(0.7))
-            Text("No JIT. No emulator. No game execution.")
+                .tracking(1.1).foregroundStyle(.cyan.opacity(0.7))
+            Text("Steam-authorized content only. No JIT or game execution.")
                 .font(.system(size: 10)).foregroundStyle(.white.opacity(0.35))
             Text("SteamVault is not affiliated with Valve.")
                 .font(.system(size: 9)).foregroundStyle(.white.opacity(0.25))
