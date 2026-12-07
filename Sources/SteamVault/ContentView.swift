@@ -1,155 +1,240 @@
 import SwiftUI
 
-struct ContentView: View {
-    @State private var games = Game.demoLibrary
-    @State private var showingDemoNotice = false
+private struct SupportedGame: Identifiable {
+    let appID: UInt32
+    let title: String
+    let edition: String
+    var id: UInt32 { appID }
 
-    private let service: SteamLibraryService = DemoSteamLibraryService()
+    static let all = [
+        SupportedGame(appID: 377160, title: "Fallout 4", edition: "Game of the Year Edition"),
+        SupportedGame(appID: 22300, title: "Fallout 3", edition: "Game of the Year Edition")
+    ]
+}
+
+struct ContentView: View {
+    @StateObject private var library = SteamLibraryViewModel()
+    @State private var showingSignIn = false
 
     var body: some View {
         NavigationStack {
             ZStack {
-                Color(red: 0.035, green: 0.055, blue: 0.075).ignoresSafeArea()
+                Color(red: 0.025, green: 0.04, blue: 0.06).ignoresSafeArea()
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 22) {
+                    VStack(alignment: .leading, spacing: 20) {
                         header
-                        connectionCard
-                        librarySection
+                        accountCard
+                        supportedGames
                         storageCard
                         footer
                     }
                     .padding(20)
                 }
+                .refreshable { await library.refresh() }
             }
             .toolbar(.hidden, for: .navigationBar)
-            .task {
-                games = (try? await service.loadLibrary()) ?? Game.demoLibrary
+            .sheet(isPresented: $showingSignIn) {
+                SteamSignInSheet()
+                    .preferredColorScheme(.dark)
             }
-            .alert("Demo library", isPresented: $showingDemoNotice) {
-                Button("Got it", role: .cancel) { }
-            } message: {
-                Text("Steam sign-in and real library retrieval are not implemented yet. These Fallout entries are sample data, not a confirmation of ownership.")
+            .task {
+                await library.refresh()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: SteamSignIn.didChange)) { _ in
+                Task { await library.refresh() }
             }
         }
-        .tint(Color.cyan)
+        .tint(.cyan)
     }
 
     private var header: some View {
-        HStack(alignment: .center) {
+        HStack {
             VStack(alignment: .leading, spacing: 5) {
                 Text("STEAMVAULT")
-                    .font(.system(size: 27, weight: .black, design: .rounded))
-                    .tracking(2.2)
+                    .font(.system(size: 28, weight: .black, design: .rounded))
+                    .tracking(2)
                     .foregroundStyle(.white)
-                Text("GAME CONTENT DOWNLOADER")
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .tracking(1.8)
-                    .foregroundStyle(Color.cyan.opacity(0.8))
+                Text("STEAM GAME CONTENT DOWNLOADER")
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .tracking(1.5)
+                    .foregroundStyle(.cyan)
             }
             Spacer()
             Image(systemName: "shippingbox.fill")
-                .font(.system(size: 25, weight: .medium))
-                .foregroundStyle(Color.cyan)
+                .font(.system(size: 25))
+                .foregroundStyle(.cyan)
                 .padding(13)
-                .background(Color.cyan.opacity(0.12), in: RoundedRectangle(cornerRadius: 15))
+                .background(.cyan.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
         }
         .padding(.top, 12)
     }
 
-    private var connectionCard: some View {
+    private var accountCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Label("STEAM ACCOUNT", systemImage: "person.crop.circle")
                     .font(.system(size: 11, weight: .bold, design: .monospaced))
-                    .foregroundStyle(Color.white.opacity(0.75))
+                    .foregroundStyle(.white.opacity(0.7))
                 Spacer()
-                Text("NOT CONNECTED")
+                Circle()
+                    .fill(library.accountName == nil ? Color.orange : Color.green)
+                    .frame(width: 7, height: 7)
+                Text(library.accountName == nil ? "DISCONNECTED" : "CONNECTED")
                     .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .foregroundStyle(Color.orange)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 6)
-                    .background(Color.orange.opacity(0.12), in: Capsule())
+                    .foregroundStyle(library.accountName == nil ? .orange : .green)
             }
-            Text("Connect your library")
-                .font(.system(size: 20, weight: .bold))
-                .foregroundStyle(.white)
-            Text("Steam authentication is the next development milestone. Your credentials will be handled directly on-device.")
-                .font(.system(size: 13))
-                .foregroundStyle(Color.white.opacity(0.58))
-                .fixedSize(horizontal: false, vertical: true)
-            Button {
-                showingDemoNotice = true
-            } label: {
-                Label("Connection coming in next build", systemImage: "lock.fill")
-                    .font(.system(size: 13, weight: .semibold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 13)
-                    .background(Color.cyan.opacity(0.16), in: RoundedRectangle(cornerRadius: 12))
-                    .foregroundStyle(Color.cyan)
+            if let name = library.accountName ?? SteamSignIn.accountName {
+                Text(name)
+                    .font(.system(size: 19, weight: .bold))
+                    .foregroundStyle(.white)
+                HStack {
+                    Button {
+                        Task { await library.refresh() }
+                    } label: {
+                        Label("Refresh library", systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(.cyan)
+                    Spacer()
+                    Button("Sign out") { SteamSignIn.signOut() }
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.orange)
+                }
+            } else {
+                Text("Connect your Steam library")
+                    .font(.system(size: 19, weight: .bold))
+                    .foregroundStyle(.white)
+                Text("SteamVault checks your account's real licenses and owned DLC. Credentials stay on your device and are sent directly to Steam.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.white.opacity(0.58))
+                Button { showingSignIn = true } label: {
+                    Label("CONNECT STEAM ACCOUNT", systemImage: "lock.open.fill")
+                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 13)
+                        .background(.cyan.opacity(0.16), in: RoundedRectangle(cornerRadius: 12))
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
+            if library.isLoading {
+                ProgressView("Contacting Steam…")
+                    .tint(.cyan)
+                    .foregroundStyle(.white.opacity(0.7))
+            }
+            if let error = library.errorMessage {
+                Text(error)
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(17)
-        .background(Color(red: 0.075, green: 0.105, blue: 0.135), in: RoundedRectangle(cornerRadius: 19))
-        .overlay(RoundedRectangle(cornerRadius: 19).stroke(Color.cyan.opacity(0.18), lineWidth: 1))
+        .background(Color(red: 0.07, green: 0.10, blue: 0.13), in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(.cyan.opacity(0.18), lineWidth: 1))
     }
 
-    private var librarySection: some View {
+    private var supportedGames: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("LIBRARY PREVIEW")
+                Text("SUPPORTED GAMES")
                     .font(.system(size: 11, weight: .bold, design: .monospaced))
                     .tracking(1.4)
-                    .foregroundStyle(Color.white.opacity(0.65))
+                    .foregroundStyle(.white.opacity(0.7))
                 Spacer()
-                Text("DEMO DATA")
+                Text(library.accountName == nil ? "AWAITING STEAM" : "LIVE OWNERSHIP")
                     .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .foregroundStyle(Color.orange)
+                    .foregroundStyle(.cyan.opacity(0.8))
             }
-
-            ForEach(games) { game in
-                HStack(spacing: 14) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 12)
-                            .fill(LinearGradient(colors: [Color(red: 0.13, green: 0.25, blue: 0.29), Color(red: 0.10, green: 0.13, blue: 0.17)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                            .frame(width: 58, height: 68)
-                        Image(systemName: "gamecontroller.fill")
-                            .font(.system(size: 23))
-                            .foregroundStyle(Color.cyan.opacity(0.9))
-                    }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(game.title)
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(.white)
-                        Text(game.subtitle)
-                            .font(.system(size: 11))
-                            .foregroundStyle(Color.white.opacity(0.55))
-                        Text("APP ID  \\(game.appID)  •  \\(game.system.uppercased())")
-                            .font(.system(size: 9, weight: .medium, design: .monospaced))
-                            .foregroundStyle(Color.cyan.opacity(0.75))
-                    }
-                    Spacer()
-                    Image(systemName: "lock.fill")
-                        .font(.system(size: 13))
-                        .foregroundStyle(Color.white.opacity(0.35))
-                }
-                .padding(12)
-                .background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 15))
+            ForEach(SupportedGame.all) { game in
+                gameCard(game)
             }
         }
+    }
+
+    private func gameCard(_ game: SupportedGame) -> some View {
+        let app = library.supportedApps[game.appID]
+        let dlc = library.dlc(for: game.appID)
+        let owned = app != nil
+        return VStack(alignment: .leading, spacing: 11) {
+            HStack(spacing: 13) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(LinearGradient(colors: [.cyan.opacity(0.20), .black.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .frame(width: 56, height: 64)
+                    Image(systemName: "gamecontroller.fill")
+                        .font(.system(size: 23))
+                        .foregroundStyle(.cyan)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(game.title)
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(.white)
+                    Text(game.edition)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(0.55))
+                    Text("APP ID  \(game.appID)")
+                        .font(.system(size: 9, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.cyan.opacity(0.8))
+                }
+                Spacer()
+                Text(library.accountName == nil ? "—" : (owned ? "OWNED" : "NOT OWNED"))
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .foregroundStyle(owned ? .green : .orange)
+            }
+            if owned && game.appID == 377160 {
+                Divider().overlay(.white.opacity(0.08))
+                HStack {
+                    Text("OWNED DLC")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundStyle(.white.opacity(0.65))
+                    Spacer()
+                    Text("\(dlc.count) / \(library.totalDLC(for: game.appID))")
+                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .foregroundStyle(.cyan)
+                }
+                ForEach(dlc, id: \.appID) { item in
+                    HStack(spacing: 8) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                        Text(item.name.isEmpty ? "DLC \(item.appID)" : item.name)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.white.opacity(0.8))
+                        Spacer()
+                        Text("LICENSED")
+                            .font(.system(size: 8, weight: .bold, design: .monospaced))
+                            .foregroundStyle(.green.opacity(0.8))
+                    }
+                }
+                if dlc.isEmpty {
+                    Text("No Fallout 4 DLC licenses were returned by Steam yet.")
+                        .font(.footnote)
+                        .foregroundStyle(.white.opacity(0.45))
+                }
+            }
+            if owned {
+                Label("Steam ownership verified", systemImage: "checkmark.seal.fill")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.green.opacity(0.9))
+                Text("Depot downloading is being connected to this verified library in the next engine stage.")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.white.opacity(0.45))
+            }
+        }
+        .padding(13)
+        .background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 15))
     }
 
     private var storageCard: some View {
-        HStack(spacing: 13) {
+        HStack(spacing: 12) {
             Image(systemName: "internaldrive.fill")
-                .font(.system(size: 22))
+                .font(.system(size: 21))
                 .foregroundStyle(Color(red: 0.94, green: 0.72, blue: 0.35))
             VStack(alignment: .leading, spacing: 3) {
                 Text("LOCAL STORAGE")
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
-                    .foregroundStyle(Color.white.opacity(0.65))
-                Text("No game files downloaded")
-                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.65))
+                Text("No game depots downloaded")
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.white)
             }
             Spacer()
@@ -158,18 +243,21 @@ struct ContentView: View {
                 .foregroundStyle(.white)
         }
         .padding(16)
-        .background(Color(red: 0.075, green: 0.105, blue: 0.135), in: RoundedRectangle(cornerRadius: 16))
+        .background(Color(red: 0.07, green: 0.10, blue: 0.13), in: RoundedRectangle(cornerRadius: 16))
     }
 
     private var footer: some View {
         VStack(spacing: 5) {
-            Text("DOWNLOAD  •  ORGANIZE  •  EXPORT")
+            Text("AUTHENTICATE  •  VERIFY  •  DOWNLOAD")
                 .font(.system(size: 9, weight: .bold, design: .monospaced))
-                .tracking(1.5)
-                .foregroundStyle(Color.cyan.opacity(0.75))
-            Text("SteamVault is not affiliated with Valve.")
+                .tracking(1.2)
+                .foregroundStyle(.cyan.opacity(0.7))
+            Text("No JIT. No emulator. No game execution.")
                 .font(.system(size: 10))
-                .foregroundStyle(Color.white.opacity(0.35))
+                .foregroundStyle(.white.opacity(0.35))
+            Text("SteamVault is not affiliated with Valve.")
+                .font(.system(size: 9))
+                .foregroundStyle(.white.opacity(0.25))
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 4)
