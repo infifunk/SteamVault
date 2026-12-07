@@ -199,18 +199,29 @@ struct ContentView: View {
                 } else {
                     VStack(spacing: 9) {
                         ForEach(dlc, id: \.appID) { item in
-                            Toggle(isOn: Binding(
-                                get: { library.isDLCEnabled(item.appID, for: app.appID) },
-                                set: { library.setDLCEnabled($0, dlcID: item.appID, for: app.appID) }
-                            )) {
+                            let hasGameDepot = app.depots.contains { $0.dlcAppID == item.appID }
+                            HStack(spacing: 10) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(item.name.isEmpty ? "DLC App \(item.appID)" : item.name)
                                         .font(.system(size: 11, weight: .medium)).foregroundStyle(.white)
-                                    Text("DLC APP ID \(item.appID)")
-                                        .font(.system(size: 8, design: .monospaced)).foregroundStyle(.white.opacity(0.4))
+                                    Text(hasGameDepot ? "SEPARATE DLC DEPOT" : "NO SEPARATE GAME DEPOT")
+                                        .font(.system(size: 8, design: .monospaced))
+                                        .foregroundStyle(hasGameDepot ? .cyan.opacity(0.8) : .white.opacity(0.4))
+                                }
+                                Spacer()
+                                if hasGameDepot {
+                                    Toggle("Include DLC", isOn: Binding(
+                                        get: { library.isDLCEnabled(item.appID, for: app.appID) },
+                                        set: { library.setDLCEnabled($0, dlcID: item.appID, for: app.appID) }
+                                    ))
+                                    .labelsHidden()
+                                    .tint(.cyan)
+                                } else {
+                                    Text("NO DOWNLOAD")
+                                        .font(.system(size: 8, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(.white.opacity(0.35))
                                 }
                             }
-                            .tint(.cyan)
                         }
                     }
                     .padding(11)
