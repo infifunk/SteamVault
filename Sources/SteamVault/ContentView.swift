@@ -5,7 +5,11 @@ private enum VaultTheme: String, CaseIterable, Identifiable {
     case system = "System", light = "Light", dark = "Dark"
     var id: String { rawValue }
     var scheme: ColorScheme? {
-        switch self { case .system: nil; case .light: .light; case .dark: .dark }
+        switch self {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
     }
 }
 
@@ -76,7 +80,7 @@ struct ContentView: View {
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
                     }
                     .padding(.horizontal, 15).padding(.vertical, 12)
-                    .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 16))
+                    .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 16))
                     if library.isLoading && library.libraryApps.isEmpty {
                         ProgressView("Loading your Steam library…").frame(maxWidth: .infinity).padding(32)
                     } else if let error = library.errorMessage, library.libraryApps.isEmpty {
@@ -166,7 +170,7 @@ private struct GameTile: View {
             Text(app.name.isEmpty ? "Steam App \(app.appID)" : app.name)
                 .font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(2)
             HStack(spacing: 5) {
-                Circle().fill(app.installableOnWindows ? .green : .secondary).frame(width: 6, height: 6)
+                Circle().fill(app.installableOnWindows ? Color.green : Color.secondary).frame(width: 6, height: 6)
                 Text(app.installableOnWindows ? "Available to download" : "No Windows depot")
                     .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }
