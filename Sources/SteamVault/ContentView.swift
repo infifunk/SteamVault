@@ -1,5 +1,8 @@
 import SwiftUI
 
+// Update this value to change the version shown in Settings.
+private let steamVaultDisplayVersion = "0.0.1"
+
 private enum VaultTab: Hashable { case library, downloads, settings }
 private enum VaultTheme: String, CaseIterable, Identifiable {
     case system = "System", light = "Light", dark = "Dark"
@@ -511,7 +514,7 @@ private struct SettingsScreen: View {
                 }
             }
             Section {
-                LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Unknown")
+                LabeledContent("Version", value: steamVaultDisplayVersion)
                 Text("SteamVault is independent and is not affiliated with Valve.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
