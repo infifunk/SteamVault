@@ -80,7 +80,7 @@ final class SteamLibraryViewModel: ObservableObject {
         enabledDLCByGame[appID] = selected
     }
 
-    func startDownload(appID: UInt32) {
+    func startDownload(appID: UInt32, verifying: Bool = false) {
         guard activeDownloadAppID == nil else { return }
         guard let app = supportedApps[appID] else {
             downloadStatus = "This app is not present in the current Steam library."
@@ -97,7 +97,7 @@ final class SteamLibraryViewModel: ObservableObject {
         activeDownloadAppID = appID
         lastDownloadAppID = appID
         isDownloadPaused = false
-        downloadStatus = "Preparing Steam depots…"
+        downloadStatus = verifying ? "Preparing Steam depot verification…" : "Preparing Steam depots…"
         downloadTask = Task { await performDownload(appID: appID, selectedDLC: selectedDLC) }
     }
 
@@ -192,26 +192,57 @@ final class SteamLibraryViewModel: ObservableObject {
         }
     }
 
+    /// Resolve by appmanifest first because current Steam metadata can change installDir.
     private func gameRootURL(appID: UInt32) -> URL? {
-        guard let app = supportedApps[appID],
-              let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return nil }
-        let installName = SteamInstallFiles.safeFolderName(app.installDir.isEmpty ? app.name : app.installDir)
-        return documents.appendingPathComponent("Downloads", isDirectory: true)
-            .appendingPathComponent("\\(installName) [\\(appID)]", isDirectory: true)
+        guard let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return nil }
+        let downloads = documents.appendingPathComponent("Downloads", isDirectory: true)
+        let expected: URL?
+        if let app = supportedApps[appID] {
+            let installName = SteamInstallFiles.safeFolderName(app.installDir.isEmpty ? app.name : app.installDir)
+            expected = downloads.appendingPathComponent("\(installName) [\(appID)]", isDirectory: true)
+        } else {
+            expected = nil
+        }
+        let manifestName = "appmanifest_\(appID).acf"
+        if let expected, FileManager.default.fileExists(atPath: expected.appendingPathComponent("steamapps").appendingPathComponent(manifestName).path) {
+            return expected
+        }
+        let children = (try? FileManager.default.contentsOfDirectory(
+            at: downloads, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]
+        )) ?? []
+        if let match = children.first(where: { child in
+            FileManager.default.fileExists(atPath: child.appendingPathComponent("steamapps").appendingPathComponent(manifestName).path)
+        }) {
+            return match
+        }
+        if let expected, FileManager.default.fileExists(atPath: expected.path) { return expected }
+        return nil
     }
 
     func isInstalled(_ appID: UInt32) -> Bool {
         guard let root = gameRootURL(appID: appID) else { return false }
-        let manifest = root.appendingPathComponent("steamapps/appmanifest_\\(appID).acf")
-        let common = root.appendingPathComponent("steamapps/common", isDirectory: true)
+        let steamApps = root.appendingPathComponent("steamapps", isDirectory: true)
+        let manifest = steamApps.appendingPathComponent("appmanifest_\(appID).acf")
+        let common = steamApps.appendingPathComponent("common", isDirectory: true)
         var isDirectory: ObjCBool = false
-        let hasRoot = FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory) && isDirectory.boolValue
-        let hasCommon = FileManager.default.fileExists(atPath: common.path, isDirectory: &isDirectory) && isDirectory.boolValue
-        return hasRoot && hasCommon && FileManager.default.fileExists(atPath: manifest.path)
+        guard FileManager.default.fileExists(atPath: manifest.path),
+              FileManager.default.fileExists(atPath: common.path, isDirectory: &isDirectory),
+              isDirectory.boolValue else { return false }
+        let folders = (try? FileManager.default.contentsOfDirectory(
+            at: common, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]
+        )) ?? []
+        return folders.contains { folder in
+            var isDir: ObjCBool = false
+            return FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDir) && isDir.boolValue
+        }
     }
 
-    func deleteGameFiles(appID: UInt32) {
-        guard activeDownloadAppID != appID, let root = gameRootURL(appID: appID) else { return }
+    @discardableResult
+    func deleteGameFiles(appID: UInt32) -> Bool {
+        guard activeDownloadAppID == nil, let root = gameRootURL(appID: appID) else {
+            if activeDownloadAppID != nil { verificationMessage = "Pause or finish the active download before deleting its files." }
+            return false
+        }
         do {
             if FileManager.default.fileExists(atPath: root.path) {
                 try FileManager.default.removeItem(at: root)
@@ -224,32 +255,31 @@ final class SteamLibraryViewModel: ObservableObject {
                 isDownloadPaused = false
             }
             verificationMessage = "Game files removed."
+            return true
         } catch {
-            verificationMessage = "Could not remove game files: \\(error.localizedDescription)"
+            verificationMessage = "Could not remove game files: \(error.localizedDescription)"
+            return false
         }
     }
 
-    func verifyGameFiles(appID: UInt32) {
-        guard let root = gameRootURL(appID: appID) else {
-            verificationMessage = "Game installation folder could not be located."
+    /// Runs the real depot verification path: fresh manifests are fetched,
+    /// existing chunks are SHA-1 checked, and damaged/missing chunks are repaired.
+    func verifyAndRepairGameFiles(appID: UInt32) {
+        guard isInstalled(appID) else {
+            verificationMessage = "The installation is incomplete. Use Reinstall to download it again."
             return
         }
-        let steamApps = root.appendingPathComponent("steamapps", isDirectory: true)
-        let manifest = steamApps.appendingPathComponent("appmanifest_\\(appID).acf")
-        let common = steamApps.appendingPathComponent("common", isDirectory: true)
-        var isDirectory: ObjCBool = false
-        let hasRoot = FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory) && isDirectory.boolValue
-        let hasManifest = FileManager.default.fileExists(atPath: manifest.path)
-        let hasCommon = FileManager.default.fileExists(atPath: common.path, isDirectory: &isDirectory) && isDirectory.boolValue
-        if hasRoot && hasManifest && hasCommon {
-            verificationMessage = "Basic check passed: game folder, Steam manifest, and common content folder are present. Full depot checksum verification is not yet implemented."
-        } else {
-            verificationMessage = "Installation is incomplete: " + [
-                hasRoot ? nil : "game folder missing",
-                hasManifest ? nil : "Steam app manifest missing",
-                hasCommon ? nil : "common content folder missing"
-            ].compactMap { $0 }.joined(separator: ", ") + "."
+        startDownload(appID: appID, verifying: true)
+    }
+
+    /// Delete synchronously, then start a fresh install only after deletion succeeds.
+    func reinstallGame(appID: UInt32) {
+        guard activeDownloadAppID == nil else {
+            verificationMessage = "Pause or finish the active download before reinstalling."
+            return
         }
+        guard deleteGameFiles(appID: appID) else { return }
+        startDownload(appID: appID)
     }
 
     func removeAllGameFiles() {
