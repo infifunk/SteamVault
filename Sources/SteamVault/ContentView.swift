@@ -742,7 +742,7 @@ private struct FileBrowserDirectoryView: View {
                 ContentUnavailableView("No files here", systemImage: "folder", description: Text("Downloaded game files will appear here."))
                     .listRowBackground(Color.clear)
             } else {
-                ForEach(entries, id: \\.standardizedFileURL.path) { entry in
+                ForEach(entries, id: \.standardizedFileURL.path) { entry in
                     let values = try? entry.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
                     let isDirectory = values?.isDirectory == true
                     if isDirectory {
@@ -786,9 +786,8 @@ private struct FileBrowserDirectoryView: View {
         guard let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles]) else { return 0 }
         var total: Int64 = 0
         for case let fileURL as URL in enumerator {
-            if let size = try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize {
-                total += Int64(size ?? 0)
-            }
+            let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            total += Int64(size)
         }
         return total
     }
