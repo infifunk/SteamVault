@@ -254,9 +254,10 @@ private struct GameScreen: View {
                         Button(role: .destructive) { library.deleteGameFiles(appID: app.appID) } label: {
                             Label("Delete", systemImage: "trash").frame(maxWidth: .infinity)
                         }.buttonStyle(.bordered)
-                        Button { library.verifyGameFiles(appID: app.appID) } label: {
-                            Label("Verify Files", systemImage: "checkmark.shield").frame(maxWidth: .infinity)
+                        Button { library.startDownload(appID: app.appID) } label: {
+                            Label("Verify & Repair", systemImage: "checkmark.shield").frame(maxWidth: .infinity)
                         }.buttonStyle(.bordered)
+                        .disabled(library.activeDownloadAppID != nil)
                         Button { library.deleteGameFiles(appID: app.appID); library.startDownload(appID: app.appID) } label: {
                             Label("Reinstall", systemImage: "arrow.clockwise").frame(maxWidth: .infinity)
                         }.buttonStyle(.borderedProminent)
