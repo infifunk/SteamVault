@@ -109,7 +109,8 @@ final class SteamLibraryViewModel: ObservableObject {
     }
 
     func resumeDownload() {
-        guard isDownloadPaused, let appID = lastDownloadAppID else { return }
+        guard isDownloadPaused, activeDownloadAppID == nil,
+              let appID = lastDownloadAppID else { return }
         startDownload(appID: appID)
     }
 
