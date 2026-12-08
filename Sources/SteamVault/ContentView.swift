@@ -108,8 +108,38 @@ struct ContentView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxWidth: .infinity)
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(SteamVaultBackdrop())
         .refreshable { await library.refresh() }
+    }
+}
+
+private struct SteamVaultBackdrop: View {
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack {
+                Color(uiColor: .systemBackground)
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.025, green: 0.075, blue: 0.16),
+                        Color(red: 0.035, green: 0.16, blue: 0.27),
+                        Color(red: 0.025, green: 0.09, blue: 0.19)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                Circle()
+                    .fill(Color.cyan.opacity(0.20))
+                    .frame(width: geometry.size.width * 0.95)
+                    .blur(radius: 90)
+                    .offset(x: geometry.size.width * 0.38, y: -geometry.size.height * 0.36)
+                Circle()
+                    .fill(Color.blue.opacity(0.18))
+                    .frame(width: geometry.size.width * 0.85)
+                    .blur(radius: 100)
+                    .offset(x: -geometry.size.width * 0.42, y: geometry.size.height * 0.12)
+            }
+            .ignoresSafeArea()
+        }
     }
 }
 
@@ -272,7 +302,7 @@ private struct GameScreen: View {
             }
             .padding(18)
         }
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(SteamVaultBackdrop())
         .navigationTitle(app.name).navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -354,6 +384,7 @@ private struct DownloadProgressCard: View {
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
+                    .disabled(library.activeDownloadAppID != nil)
                 } else if library.activeDownloadAppID != nil {
                     Button { library.pauseDownload() } label: {
                         Label("Pause", systemImage: "pause.fill")
