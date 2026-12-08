@@ -335,6 +335,8 @@ private struct DownloadsScreen: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(SteamVaultBackdrop())
     }
 }
 
@@ -445,6 +447,8 @@ private struct AccountScreen: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(SteamVaultBackdrop())
         .navigationTitle("Steam Account").navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showingSignIn) { SteamSignInSheet() }
     }
@@ -487,6 +491,8 @@ private struct SettingsScreen: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(SteamVaultBackdrop())
     }
 }
 
