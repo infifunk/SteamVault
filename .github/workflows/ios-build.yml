@@ -65,8 +65,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$APP_PATH" "$RUNNER_TEMP/ipa/Payload/SteamVault.app"
           cd "$RUNNER_TEMP/ipa"
-          /usr/bin/zip -qry "$GITHUB_WORKSPACE/SteamVault-nightly.ipa" Payload
-          test -s "$GITHUB_WORKSPACE/SteamVault-nightly.ipa"
+          /usr/bin/zip -qry "$GITHUB_WORKSPACE/SteamVault-dev.ipa" Payload
+          test -s "$GITHUB_WORKSPACE/SteamVault-dev.ipa"
 
       - name: Upload SteamVault-nightly IPA
         uses: actions/upload-artifact@v4
