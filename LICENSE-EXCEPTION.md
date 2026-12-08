@@ -1,3 +1,108 @@
+# SteamVault — Third-Party Code Permission, Attribution & Non-Affiliation
+
+**Project:** SteamVault  
+**Repository:** https://github.com/infifunk/SteamVault  
+**Upstream project:** [Madeira](https://github.com/willfaust/Madeira)  
+**Upstream implementation:** SwiftSteam  
+**Primary license:** GNU General Public License v3.0 or later (GPL-3.0-or-later)
+
+## 1. Third-Party Source Code
+
+SteamVault incorporates and adapts portions of the native Steam implementation originating from Madeira. The relevant implementation is located in the [SteamCore source directory](https://github.com/infifunk/SteamVault/tree/main/Sources/SteamVault/SteamCore).
+
+Relevant source files include:
+
+### Authentication
+- [SteamAuthAPI.swift](https://github.com/infifunk/SteamVault/blob/main/Sources/SteamVault/SteamCore/Auth/SteamAuthAPI.swift)
+- [SteamCredentialAuth.swift](https://github.com/infifunk/SteamVault/blob/main/Sources/SteamVault/SteamCore/Auth/SteamCredentialAuth.swift)
+- [SteamQRAuth.swift](https://github.com/infifunk/SteamVault/blob/main/Sources/SteamVault/SteamCore/Auth/SteamQRAuth.swift)
+- [SteamTokenStore.swift](https://github.com/infifunk/SteamVault/blob/main/Sources/SteamVault/SteamCore/Auth/SteamTokenStore.swift)
+
+### Content, manifests and depot downloads
+- [ContentDecryptor.swift](https://github.com/infifunk/SteamVault/blob/main/Sources/SteamVault/SteamCore/Content/ContentDecryptor.swift)
+- [DepotDownloader.swift](https://github.com/infifunk/SteamVault/blob/main/Sources/SteamVault/SteamCore/Content/DepotDownloader.swift)
+- [DepotManifest.swift](https://github.com/infifunk/SteamVault/blob/main/Sources/SteamVault/SteamCore/Content/DepotManifest.swift)
+- [SteamLANPeer.swift](https://github.com/infifunk/SteamVault/blob/main/Sources/SteamVault/SteamCore/Content/SteamLANPeer.swift)
+
+### Steam networking and protocol
+- [CMServerList.swift](https://github.com/infifunk/SteamVault/blob/main/Sources/SteamVault/SteamCore/Core/CMServerList.swift)
+- [LicenseListBox.swift](https://github.com/infifunk/SteamVault/blob/main/Sources/SteamVault/SteamCore/Core/LicenseListBox.swift)
+- [SteamCMSession.swift](https://github.com/infifunk/SteamVault/blob/main/Sources/SteamVault/SteamCore/Core/SteamCMSession.swift)
+- [SteamConnection.swift](https://github.com/infifunk/SteamVault/blob/main/Sources/SteamVault/SteamCore/Core/SteamConnection.swift)
+- [SteamError.swift](https://github.com/infifunk/SteamVault/blob/main/Sources/SteamVault/SteamCore/Core/SteamError.swift)
+- [SteamMessageCodec.swift](https://github.com/infifunk/SteamVault/blob/main/Sources/SteamVault/SteamCore/Core/SteamMessageCodec.swift)
+- [SteamProtocol.swift](https://github.com/infifunk/SteamVault/blob/main/Sources/SteamVault/SteamCore/Core/SteamProtocol.swift)
+- [SteamSession.swift](https://github.com/infifunk/SteamVault/blob/main/Sources/SteamVault/SteamCore/Core/SteamSession.swift)
+
+### Library, installation and Steam integration
+- [SteamAppInfo.swift](https://github.com/infifunk/SteamVault/blob/main/Sources/SteamVault/SteamCore/Library/SteamAppInfo.swift)
+- [SteamLibraryFetcher.swift](https://github.com/infifunk/SteamVault/blob/main/Sources/SteamVault/SteamCore/Library/SteamLibraryFetcher.swift)
+- [SteamInstall.swift](https://github.com/infifunk/SteamVault/blob/main/Sources/SteamVault/SteamCore/SteamInstall.swift)
+- [SteamKeyValues.swift](https://github.com/infifunk/SteamVault/blob/main/Sources/SteamVault/SteamCore/SteamKeyValues.swift)
+- [SteamSignIn.swift](https://github.com/infifunk/SteamVault/blob/main/Sources/SteamVault/SteamCore/SteamSignIn.swift)
+
+The source files retain their applicable original copyright, SPDX and attribution notices. The list above identifies the relevant files in the current SteamVault tree; it does not claim that every line in every file originated in Madeira.
+
+## 2. Permission and Redistribution Acknowledgment
+
+The SteamVault maintainer requested permission from CamHawk to use the SwiftSteam code in Madeira's source code. In the supplied written conversation, CamHawk replied:
+
+> "not at all! do what you want!!"
+
+The SteamVault maintainer understands this response as permission to use the SwiftSteam implementation for the SteamVault project, consistent with the scope of the request. The maintainer also committed to crediting the upstream contributors.
+
+This notice records that permission and the project's understanding of it. It is not a claim that CamHawk individually owns every part of Madeira or can grant rights belonging to other copyright holders. Where code is owned by other contributors or third parties, their applicable licenses and permissions continue to apply.
+
+Subject to those rights and the applicable license terms, SteamVault may use, modify, integrate and redistribute the authorized code. Redistribution of GPL-covered material remains subject to GPL-3.0-or-later, including its source-availability, notice-preservation and other applicable requirements.
+
+## 3. Attribution
+
+SteamVault acknowledges the Madeira project and the upstream contributors credited by that project, including:
+
+- Jfishin
+- 125hz
+- CamHawk, for the permission acknowledgment described above
+
+Upstream project: https://github.com/willfaust/Madeira
+
+Original copyright and license notices in source files must be preserved as required by their applicable licenses.
+
+## 4. Licensing of Other Components
+
+The combined derivative SteamVault implementation is distributed under GPL-3.0-or-later, subject to applicable third-party licenses and permissions. The full GPL text is provided in [LICENSE](https://github.com/infifunk/SteamVault/blob/main/LICENSE).
+
+Other bundled components retain their own license terms. For example, the educational Zstandard decoder retains its BSD notice in [LICENSES/ZSTD-BSD.txt](https://github.com/infifunk/SteamVault/blob/main/LICENSES/ZSTD-BSD.txt).
+
+This document does not replace, cancel or silently relicense those third-party terms.
+
+## 5. Steam and Valve Non-Affiliation
+
+SteamVault is an independent third-party project. It is not affiliated with, endorsed by, sponsored by, maintained by, or officially associated with Valve Corporation, Steam, Steamworks, or any Valve subsidiary or associated organization.
+
+Steam and Valve names, logos, trademarks and service marks remain the property of their respective owners. SteamVault is not an official Steam client or Valve product and does not claim ownership of Steam software, game content or Valve intellectual property.
+
+SteamVault interacts with Steam services independently. Users must have the rights and account entitlements required by Steam to access content. This notice does not grant rights to Valve software, Steam services, or any game or downloadable content.
+
+## 6. No Transfer of Ownership
+
+Permission to use or redistribute authorized portions of code does not transfer ownership of Madeira, SwiftSteam, their trademarks, branding, or any other intellectual property. Each copyright holder retains the rights they hold in their respective contributions.
+
+## 7. Project and Permission Record
+
+**Project:** SteamVault  
+**Maintainer:** infifunk  
+**Upstream project:** Madeira  
+**Permission acknowledgment:** CamHawk  
+**Primary license:** GPL-3.0-or-later
+
+This notice records the provenance and permission information available to the SteamVault maintainer. It should be read together with the repository's [LICENSE](https://github.com/infifunk/SteamVault/blob/main/LICENSE) and [THIRD_PARTY_NOTICES.md](https://github.com/infifunk/SteamVault/blob/main/THIRD_PARTY_NOTICES.md).
+
+---
+
+## Existing Madeira Converter Exception — Apple Metal Shader Converter
+
+The following previously adopted Madeira additional permission is preserved verbatim and separately from the SteamVault permission and attribution notice below. Its scope and authority remain as stated in the original text.
+
 # Additional permission for the Apple Metal Shader Converter (GPL-3.0 section 7)
 
 Prepared 2026-09-16 for review. NOT IN EFFECT until the copyright
