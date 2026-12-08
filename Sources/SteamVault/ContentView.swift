@@ -249,6 +249,22 @@ private struct GameScreen: View {
                 }
                 if library.activeDownloadAppID == app.appID || (library.isDownloadPaused && library.lastDownloadAppID == app.appID) {
                     DownloadProgressCard(library: library, title: app.name)
+                } else if library.isInstalled(app.appID) {
+                    HStack(spacing: 10) {
+                        Button(role: .destructive) { library.deleteGameFiles(appID: app.appID) } label: {
+                            Label("Delete", systemImage: "trash").frame(maxWidth: .infinity)
+                        }.buttonStyle(.bordered)
+                        Button { library.verifyGameFiles(appID: app.appID) } label: {
+                            Label("Verify Files", systemImage: "checkmark.shield").frame(maxWidth: .infinity)
+                        }.buttonStyle(.bordered)
+                        Button { library.deleteGameFiles(appID: app.appID); library.startDownload(appID: app.appID) } label: {
+                            Label("Reinstall", systemImage: "arrow.clockwise").frame(maxWidth: .infinity)
+                        }.buttonStyle(.borderedProminent)
+                        .disabled(library.activeDownloadAppID != nil)
+                    }
+                    if let message = library.verificationMessage {
+                        Text(message).font(.footnote).foregroundStyle(.secondary)
+                    }
                 } else {
                     Button { library.startDownload(appID: app.appID) } label: {
                         Label("Download Game", systemImage: "arrow.down.circle.fill")
@@ -363,7 +379,9 @@ private struct DownloadProgressCard: View {
             HStack {
                 Text(title).font(.headline)
                 Spacer()
-                if library.isDownloadPaused {
+                if library.isDownloadCompleted {
+                    Label("Completed", systemImage: "checkmark.circle.fill").font(.caption.weight(.semibold)).foregroundStyle(.green)
+                } else if library.isDownloadPaused {
                     Text("Paused").font(.caption.weight(.semibold)).foregroundStyle(.orange)
                 } else if library.activeDownloadAppID != nil {
                     ProgressView().controlSize(.small)
@@ -378,7 +396,7 @@ private struct DownloadProgressCard: View {
             ProgressView(value: progress.fraction)
                 .tint(.blue)
             HStack {
-                Text(library.isDownloadPaused ? "Paused · ready to resume" : phaseText)
+                Text(library.isDownloadCompleted ? "Completed" : (library.isDownloadPaused ? "Paused · ready to resume" : phaseText))
                 Spacer()
                 if progress.bytesPerSecond > 0 && !library.isDownloadPaused {
                     Text("\(size(UInt64(progress.bytesPerSecond)))/s")
@@ -472,9 +490,11 @@ private struct SettingsScreen: View {
                 }
             }
             Section("Storage") {
-                Label("SteamVault Downloads", systemImage: "internaldrive")
-                Text("Game files are stored in the app's Documents folder and are visible in Files.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                NavigationLink {
+                    InternalStorageScreen(library: library)
+                } label: {
+                    Label("Internal Storage", systemImage: "internaldrive")
+                }
             }
             Section("Credits") {
                 LabeledContent("SteamVault", value: "Created by infifunk")
@@ -493,6 +513,117 @@ private struct SettingsScreen: View {
         }
         .scrollContentBackground(.hidden)
         .background(SteamVaultBackdrop())
+    }
+}
+
+
+private struct InternalStorageScreen: View {
+    @ObservedObject var library: SteamLibraryViewModel
+    @State private var usedBytes: Int64 = 0
+    @State private var gameBytes: Int64 = 0
+    @State private var cacheBytes: Int64 = 0
+    @State private var showingRemoveGames = false
+    @State private var showingReset = false
+    @State private var message: String?
+
+    private var documentsURL: URL? { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first }
+    private var cacheURL: URL? { FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first }
+
+    var body: some View {
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Internal Storage").font(.title2.bold())
+                        Spacer()
+                        Text(ByteCountFormatter.string(fromByteCount: usedBytes, countStyle: .file))
+                            .font(.headline.monospacedDigit())
+                    }
+                    ProgressView(value: Double(usedBytes), total: Double(max(usedBytes, 1))).tint(.blue)
+                    Text("Space currently occupied by SteamVault's local files and caches.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }.padding(.vertical, 6)
+            }
+            Section("Storage Breakdown") {
+                LabeledContent("Game Files", value: ByteCountFormatter.string(fromByteCount: gameBytes, countStyle: .file))
+                LabeledContent("Cache Data", value: ByteCountFormatter.string(fromByteCount: cacheBytes, countStyle: .file))
+                LabeledContent("Other App Data", value: ByteCountFormatter.string(fromByteCount: max(0, usedBytes - gameBytes - cacheBytes), countStyle: .file))
+            }
+            Section("Cleanup") {
+                Button(role: .destructive) { showingRemoveGames = true } label: {
+                    Label("Remove Only Game Files", systemImage: "trash")
+                }
+                Text("Removes downloaded Steam game folders while keeping your Steam login, preferences, and app data.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Button(role: .destructive) { showingReset = true } label: {
+                    Label("Reset App State", systemImage: "exclamationmark.triangle.fill")
+                }
+                Text("Deletes game files, caches, saved Steam credentials, and app preferences. SteamVault itself stays installed.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            if let message {
+                Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(SteamVaultBackdrop())
+        .navigationTitle("Internal Storage")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear(perform: refreshStorage)
+        .refreshable { refreshStorage() }
+        .confirmationDialog("Remove all downloaded game files?", isPresented: $showingRemoveGames, titleVisibility: .visible) {
+            Button("Remove Game Files", role: .destructive) {
+                library.removeAllGameFiles()
+                message = "Downloaded game files removed. Your account and settings were kept."
+                refreshStorage()
+            }
+        } message: {
+            Text("This does not sign you out or reset SteamVault preferences.")
+        }
+        .confirmationDialog("Reset SteamVault to its initial state?", isPresented: $showingReset, titleVisibility: .visible) {
+            Button("Reset App State", role: .destructive) { resetAppState() }
+        } message: {
+            Text("This permanently deletes downloaded files, caches, Steam login credentials, and all app preferences. The app will remain installed.")
+        }
+    }
+
+    private func refreshStorage() {
+        gameBytes = directorySize(documentsURL?.appendingPathComponent("Downloads"))
+        cacheBytes = directorySize(cacheURL)
+        usedBytes = directorySize(documentsURL) + directorySize(cacheURL)
+    }
+
+    private func directorySize(_ url: URL?) -> Int64 {
+        guard let url, let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles]) else { return 0 }
+        var total: Int64 = 0
+        for case let fileURL as URL in enumerator {
+            if let values = try? fileURL.resourceValues(forKeys: [.fileSizeKey]), let size = values.fileSize {
+                total += Int64(size)
+            }
+        }
+        return total
+    }
+
+    private func resetAppState() {
+        guard library.activeDownloadAppID == nil else {
+            message = "Pause or finish the active download before resetting app data."
+            return
+        }
+        SteamSignIn.signOut()
+        library.resetInMemoryState()
+        let fm = FileManager.default
+        if let documentsURL, let items = try? fm.contentsOfDirectory(at: documentsURL, includingPropertiesForKeys: nil) {
+            for item in items { try? fm.removeItem(at: item) }
+        }
+        if let cacheURL, let items = try? fm.contentsOfDirectory(at: cacheURL, includingPropertiesForKeys: nil) {
+            for item in items { try? fm.removeItem(at: item) }
+        }
+        if let bundleID = Bundle.main.bundleIdentifier {
+            UserDefaults.standard.removePersistentDomain(forName: bundleID)
+        }
+        UserDefaults.standard.set("System", forKey: "steamvault.appearance")
+        message = "SteamVault has been reset. The app remains installed."
+        refreshStorage()
     }
 }
 
