@@ -71,7 +71,7 @@ jobs:
       - name: Upload SteamVault-nightly IPA
         uses: actions/upload-artifact@v4
         with:
-          name: SteamVault-nightly
-          path: SteamVault-nightly.ipa
+          name: SteamVault-dev
+          path: SteamVault-dev.ipa
           if-no-files-found: error
           retention-days: 14
