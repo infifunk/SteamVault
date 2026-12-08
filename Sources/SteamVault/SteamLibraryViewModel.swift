@@ -202,8 +202,12 @@ final class SteamLibraryViewModel: ObservableObject {
 
     func isInstalled(_ appID: UInt32) -> Bool {
         guard let root = gameRootURL(appID: appID) else { return false }
+        let manifest = root.appendingPathComponent("steamapps/appmanifest_\\(appID).acf")
+        let common = root.appendingPathComponent("steamapps/common", isDirectory: true)
         var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory) && isDirectory.boolValue
+        let hasRoot = FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory) && isDirectory.boolValue
+        let hasCommon = FileManager.default.fileExists(atPath: common.path, isDirectory: &isDirectory) && isDirectory.boolValue
+        return hasRoot && hasCommon && FileManager.default.fileExists(atPath: manifest.path)
     }
 
     func deleteGameFiles(appID: UInt32) {
