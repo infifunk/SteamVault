@@ -253,14 +253,18 @@ private struct GameScreen: View {
                     HStack(spacing: 10) {
                         Button(role: .destructive) { library.deleteGameFiles(appID: app.appID) } label: {
                             Label("Delete", systemImage: "trash").frame(maxWidth: .infinity)
-                        }.buttonStyle(.bordered)
-                        Button { library.startDownload(appID: app.appID) } label: {
-                            Label("Verify & Repair", systemImage: "checkmark.shield").frame(maxWidth: .infinity)
-                        }.buttonStyle(.bordered)
+                        }
+                        .buttonStyle(.bordered)
                         .disabled(library.activeDownloadAppID != nil)
-                        Button { library.deleteGameFiles(appID: app.appID); library.startDownload(appID: app.appID) } label: {
+                        Button { library.verifyAndRepairGameFiles(appID: app.appID) } label: {
+                            Label("Verify", systemImage: "checkmark.shield").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(library.activeDownloadAppID != nil)
+                        Button { library.reinstallGame(appID: app.appID) } label: {
                             Label("Reinstall", systemImage: "arrow.clockwise").frame(maxWidth: .infinity)
-                        }.buttonStyle(.borderedProminent)
+                        }
+                        .buttonStyle(.borderedProminent)
                         .disabled(library.activeDownloadAppID != nil)
                     }
                     if let message = library.verificationMessage {
