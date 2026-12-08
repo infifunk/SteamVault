@@ -486,7 +486,7 @@ private struct SettingsScreen: View {
                 }
             }
             Section {
-                LabeledContent("Version", value: "0.0.1")
+                LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Unknown")
                 Text("SteamVault is independent and is not affiliated with Valve.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
