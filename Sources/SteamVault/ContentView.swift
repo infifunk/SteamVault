@@ -114,35 +114,45 @@ struct ContentView: View {
 }
 
 private struct SteamVaultBackdrop: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var isDark: Bool { colorScheme == .dark }
+
     var body: some View {
         GeometryReader { geometry in
             ZStack {
                 Color(uiColor: .systemBackground)
                 LinearGradient(
-                    colors: [
-                        Color(red: 0.025, green: 0.075, blue: 0.16),
-                        Color(red: 0.035, green: 0.16, blue: 0.27),
-                        Color(red: 0.025, green: 0.09, blue: 0.19)
-                    ],
+                    colors: isDark
+                        ? [
+                            Color(red: 0.025, green: 0.075, blue: 0.16),
+                            Color(red: 0.035, green: 0.16, blue: 0.27),
+                            Color(red: 0.025, green: 0.09, blue: 0.19)
+                        ]
+                        : [
+                            Color(red: 0.91, green: 0.97, blue: 1.00),
+                            Color(red: 0.82, green: 0.94, blue: 0.99),
+                            Color(red: 0.91, green: 0.96, blue: 1.00)
+                        ],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
                 Circle()
-                    .fill(Color.cyan.opacity(0.20))
+                    .fill(Color.cyan.opacity(isDark ? 0.20 : 0.24))
                     .frame(width: geometry.size.width * 0.95)
-                    .blur(radius: 90)
+                    .blur(radius: isDark ? 90 : 105)
                     .offset(x: geometry.size.width * 0.38, y: -geometry.size.height * 0.36)
                 Circle()
-                    .fill(Color.blue.opacity(0.18))
+                    .fill(Color.blue.opacity(isDark ? 0.18 : 0.13))
                     .frame(width: geometry.size.width * 0.85)
-                    .blur(radius: 100)
+                    .blur(radius: isDark ? 100 : 115)
                     .offset(x: -geometry.size.width * 0.42, y: geometry.size.height * 0.12)
             }
             .ignoresSafeArea()
+            .animation(.easeInOut(duration: 0.25), value: colorScheme)
         }
     }
 }
-
 private struct WelcomeShelf: View {
     let isConnected: Bool
     var body: some View {
