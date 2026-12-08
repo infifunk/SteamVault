@@ -546,7 +546,16 @@ private struct InternalStorageScreen: View {
                 }.padding(.vertical, 6)
             }
             Section("Storage Breakdown") {
-                LabeledContent("Game Files", value: ByteCountFormatter.string(fromByteCount: gameBytes, countStyle: .file))
+                NavigationLink {
+                    GameFilesBrowserScreen(rootURL: documentsURL?.appendingPathComponent("Downloads", isDirectory: true))
+                } label: {
+                    HStack {
+                        Label("Game Files", systemImage: "folder")
+                        Spacer()
+                        Text(ByteCountFormatter.string(fromByteCount: gameBytes, countStyle: .file))
+                            .foregroundStyle(.secondary).monospacedDigit()
+                    }
+                }
                 LabeledContent("Cache Data", value: ByteCountFormatter.string(fromByteCount: cacheBytes, countStyle: .file))
                 LabeledContent("Other App Data", value: ByteCountFormatter.string(fromByteCount: max(0, usedBytes - gameBytes - cacheBytes), countStyle: .file))
             }
@@ -694,3 +703,177 @@ private struct GlassCardModifier: ViewModifier {
 private extension View { func glassCard() -> some View { modifier(GlassCardModifier()) } }
 
 #Preview { ContentView() }
+
+
+private struct GameFilesBrowserScreen: View {
+    let rootURL: URL?
+    @State private var refreshID = UUID()
+
+    var body: some View {
+        Group {
+            if let rootURL {
+                FileBrowserDirectoryView(directoryURL: rootURL, title: "Game Files", refreshID: refreshID)
+            } else {
+                ContentUnavailableView("Storage unavailable", systemImage: "folder.badge.questionmark")
+            }
+        }
+        .background(SteamVaultBackdrop())
+        .navigationTitle("Game Files")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { refreshID = UUID() } label: { Image(systemName: "arrow.clockwise") }
+                    .accessibilityLabel("Refresh files")
+            }
+        }
+    }
+}
+
+private struct FileBrowserDirectoryView: View {
+    let directoryURL: URL
+    let title: String
+    let refreshID: UUID
+
+    @State private var entries: [URL] = []
+
+    var body: some View {
+        List {
+            if entries.isEmpty {
+                ContentUnavailableView("No files here", systemImage: "folder", description: Text("Downloaded game files will appear here."))
+                    .listRowBackground(Color.clear)
+            } else {
+                ForEach(entries, id: \\.standardizedFileURL.path) { entry in
+                    let values = try? entry.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
+                    let isDirectory = values?.isDirectory == true
+                    if isDirectory {
+                        NavigationLink {
+                            FileBrowserDirectoryView(directoryURL: entry, title: entry.lastPathComponent, refreshID: refreshID)
+                        } label: {
+                            FileBrowserEntryRow(url: entry, isDirectory: true, size: directorySize(entry))
+                        }
+                    } else {
+                        NavigationLink {
+                            FileBrowserFileDetailScreen(fileURL: entry)
+                        } label: {
+                            FileBrowserEntryRow(url: entry, isDirectory: false, size: Int64(values?.fileSize ?? 0))
+                        }
+                    }
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(SteamVaultBackdrop())
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear(perform: loadEntries)
+        .onChange(of: refreshID) { _, _ in loadEntries() }
+    }
+
+    private func loadEntries() {
+        let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey]
+        entries = ((try? FileManager.default.contentsOfDirectory(at: directoryURL,
+                                                                  includingPropertiesForKeys: keys,
+                                                                  options: [.skipsHiddenFiles])) ?? [])
+            .sorted {
+                let lhs = (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+                let rhs = (try? $1.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+                if lhs != rhs { return lhs && !rhs }
+                return $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending
+            }
+    }
+
+    private func directorySize(_ url: URL) -> Int64 {
+        guard let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles]) else { return 0 }
+        var total: Int64 = 0
+        for case let fileURL as URL in enumerator {
+            if let size = try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+                total += Int64(size ?? 0)
+            }
+        }
+        return total
+    }
+}
+
+private struct FileBrowserEntryRow: View {
+    let url: URL
+    let isDirectory: Bool
+    let size: Int64
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: isDirectory ? "folder.fill" : fileSymbol)
+                .font(.title3).foregroundStyle(isDirectory ? Color.blue : Color.secondary)
+                .frame(width: 30)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(url.lastPathComponent).font(.body).lineLimit(2)
+                Text(isDirectory ? "Folder" : ByteCountFormatter.string(fromByteCount: size, countStyle: .file))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            if isDirectory { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary) }
+        }
+        .padding(.vertical, 3)
+    }
+
+    private var fileSymbol: String {
+        switch url.pathExtension.lowercased() {
+        case "acf", "vdf", "json", "txt", "xml", "ini", "cfg", "manifest": return "doc.text"
+        case "dll", "exe", "so", "dylib": return "gearshape.2"
+        case "jpg", "jpeg", "png", "webp", "bmp": return "photo"
+        case "mp3", "wav", "ogg", "mp4", "mkv": return "play.rectangle"
+        case "zip", "7z", "rar", "pak", "vpk": return "archivebox"
+        default: return "doc"
+        }
+    }
+}
+
+private struct FileBrowserFileDetailScreen: View {
+    let fileURL: URL
+    @State private var textPreview: String?
+    @State private var previewError: String?
+
+    private var fileSize: Int64 {
+        Int64((try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+    }
+
+    var body: some View {
+        List {
+            Section("File") {
+                LabeledContent("Name", value: fileURL.lastPathComponent)
+                LabeledContent("Type", value: fileURL.pathExtension.isEmpty ? "Unknown" : fileURL.pathExtension.uppercased())
+                LabeledContent("Size", value: ByteCountFormatter.string(fromByteCount: fileSize, countStyle: .file))
+                LabeledContent("Location", value: fileURL.deletingLastPathComponent().lastPathComponent)
+            }
+            Section("Preview") {
+                if let textPreview {
+                    Text(textPreview).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                } else if let previewError {
+                    Text(previewError).font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    Text("Preview isn't available for this file type.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(SteamVaultBackdrop())
+        .navigationTitle(fileURL.lastPathComponent)
+        .navigationBarTitleDisplayMode(.inline)
+        .task { loadTextPreview() }
+    }
+
+    private func loadTextPreview() {
+        let textExtensions: Set<String> = ["txt", "json", "xml", "acf", "vdf", "ini", "cfg", "manifest", "log", "md"]
+        guard textExtensions.contains(fileURL.pathExtension.lowercased()) else { return }
+        do {
+            let data = try Data(contentsOf: fileURL)
+            guard data.count <= 512_000 else {
+                previewError = "This file is too large to preview here."
+                return
+            }
+            textPreview = String(data: data, encoding: .utf8) ?? "This file isn't valid UTF-8 text."
+        } catch {
+            previewError = "Couldn't read this file: \\(error.localizedDescription)"
+        }
+    }
+}
