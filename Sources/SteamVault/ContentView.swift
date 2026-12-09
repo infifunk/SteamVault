@@ -1,7 +1,7 @@
 import SwiftUI
 
 // Version Identifier
-private let steamVaultDisplayVersion = "0.0.1.dev"
+private let steamVaultDisplayVersion = "0.1.0"
 
 private enum VaultTab: Hashable { case library, downloads, settings }
 private enum VaultTheme: String, CaseIterable, Identifiable {
