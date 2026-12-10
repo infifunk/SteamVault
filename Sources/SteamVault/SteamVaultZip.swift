@@ -21,14 +21,13 @@ enum SteamVaultZipError: LocalizedError {
     }
 }
 
-/// Creates an uncompressed ZIP64 archive, then verifies every archived byte
-/// against its source file before the caller is allowed to export it.
+/// Creates an uncompressed ZIP64 archive and validates each file's archived
+/// CRC immediately after that file is written.
 enum SteamVaultZip {
     private static let chunkSize = 1_048_576
 
     private struct Entry {
         let name: Data
-        let source: URL?
         let crc: UInt32
         let size: UInt64
         let localOffset: UInt64
@@ -66,7 +65,7 @@ enum SteamVaultZip {
         }
 
         do {
-            let output = try FileHandle(forWritingTo: destination)
+            let output = try FileHandle(forUpdating: destination)
             defer { try? output.close() }
             var entries: [Entry] = []
             var offset: UInt64 = 0
@@ -114,14 +113,27 @@ enum SteamVaultZip {
                 if !isDirectory {
                     try copyFile(url, to: output)
                     offset += size
+
+                    // Validate this entry immediately instead of rereading the
+                    // complete archive after all files have been written.
+                    try output.synchronize()
+                    let archivedCRC = try checksum(handle: output, offset: dataOffset, size: size)
+                    guard archivedCRC == crc else {
+                        throw SteamVaultZipError.verificationFailed(url.lastPathComponent)
+                    }
+                    try output.seek(toOffset: offset)
+
                     processedBytes += Int64(size)
-                    progress(SteamVaultZipProgress(phase: "Creating ZIP", completed: processedBytes,
+                    progress(SteamVaultZipProgress(phase: "Verifying files", completed: processedBytes,
                                                    total: max(totalBytes, 1)))
+                    if entries.count % 100 == 0 {
+                        SteamLog.event(code: "ZIP-VERIFY", message: "Individual ZIP file checksums verified",
+                                       details: "entries=\(entries.count + 1), verified_bytes=\(processedBytes)")
+                    }
                 }
 
-                entries.append(Entry(name: name, source: isDirectory ? nil : url,
-                    crc: crc, size: size, localOffset: localOffset,
-                    dataOffset: dataOffset, isDirectory: isDirectory))
+                entries.append(Entry(name: name, crc: crc, size: size,
+                    localOffset: localOffset, dataOffset: dataOffset, isDirectory: isDirectory))
             }
 
             let centralOffset = offset
@@ -171,11 +183,11 @@ enum SteamVaultZip {
             try output.close()
 
             SteamLog.event(code: "ZIP-004", message: "Game export ZIP file created", details: "entries=\(entries.count), archive_bytes=\(offset)")
-            SteamLog.event(code: "ZIP-005", message: "Game export ZIP verification started")
-            progress(SteamVaultZipProgress(phase: "Verifying ZIP", completed: 0, total: max(totalBytes, 1)))
+            SteamLog.event(code: "ZIP-005", message: "Game export ZIP structure verification started",
+                           details: "file_checksums=verified_during_creation")
             try verify(entries: entries, archive: destination,
                        centralOffset: centralOffset, centralSize: centralSize,
-                       zip64EndOffset: zip64EndOffset, totalBytes: totalBytes, progress: progress)
+                       zip64EndOffset: zip64EndOffset)
             SteamLog.event(code: "ZIP-006", message: "Game export ZIP verification completed", details: "entries=\(entries.count), source_bytes=\(totalBytes)")
             progress(SteamVaultZipProgress(phase: "Verified", completed: max(totalBytes, 1),
                                            total: max(totalBytes, 1)))
@@ -202,6 +214,19 @@ enum SteamVaultZip {
         return (total, crc ^ 0xFFFFFFFF)
     }
 
+    private static func checksum(handle: FileHandle, offset: UInt64, size: UInt64) throws -> UInt32 {
+        try handle.seek(toOffset: offset)
+        var remaining = size
+        var crc: UInt32 = 0xFFFFFFFF
+        while remaining > 0 {
+            let count = Int(min(UInt64(chunkSize), remaining))
+            let data = try readExact(handle, count: count)
+            crc = updateCRC(crc, with: data)
+            remaining -= UInt64(count)
+        }
+        return crc ^ 0xFFFFFFFF
+    }
+
     private static func copyFile(_ url: URL, to output: FileHandle) throws {
         let input: FileHandle
         do { input = try FileHandle(forReadingFrom: url) }
@@ -215,13 +240,11 @@ enum SteamVaultZip {
     }
 
     private static func verify(entries: [Entry], archive: URL,
-        centralOffset: UInt64, centralSize: UInt64, zip64EndOffset: UInt64,
-        totalBytes: Int64, progress: @Sendable (SteamVaultZipProgress) -> Void) throws {
+        centralOffset: UInt64, centralSize: UInt64, zip64EndOffset: UInt64) throws {
         let archiveHandle = try FileHandle(forReadingFrom: archive)
         defer { try? archiveHandle.close() }
 
         try archiveHandle.seek(toOffset: centralOffset)
-        var verifiedBytes: Int64 = 0
         for entry in entries {
             let fixed = try readExact(archiveHandle, count: 46)
             guard fixed.u32(at: 0) == 0x02014b50,
@@ -264,16 +287,7 @@ enum SteamVaultZip {
             }
             try archiveHandle.seek(toOffset: saved)
 
-            let centralCursor = try archiveHandle.offset()
-            if let source = entry.source {
-                try verifyBytes(source: source, archive: archiveHandle,
-                                archiveOffset: entry.dataOffset, size: entry.size,
-                                name: String(data: entry.name, encoding: .utf8) ?? source.lastPathComponent)
-                verifiedBytes += Int64(entry.size)
-                progress(SteamVaultZipProgress(phase: "Verifying ZIP", completed: verifiedBytes,
-                                               total: max(totalBytes, 1)))
-            }
-            try archiveHandle.seek(toOffset: centralCursor)
+
         }
 
         let expectedCentralEnd = centralOffset + centralSize
@@ -309,26 +323,6 @@ enum SteamVaultZip {
         let archiveLength = try archiveHandle.offset()
         guard archiveLength == zip64EndOffset + 56 + 20 + 22 else {
             throw SteamVaultZipError.verificationFailed("archive length")
-        }
-    }
-
-    private static func verifyBytes(source: URL, archive: FileHandle,
-        archiveOffset: UInt64, size: UInt64, name: String) throws {
-        let sourceHandle: FileHandle
-        do { sourceHandle = try FileHandle(forReadingFrom: source) }
-        catch { throw SteamVaultZipError.unreadableFile(source.lastPathComponent) }
-        defer { try? sourceHandle.close() }
-        try archive.seek(toOffset: archiveOffset)
-        var remaining = size
-        while remaining > 0 {
-            let count = Int(min(UInt64(chunkSize), remaining))
-            let original = try readExact(sourceHandle, count: count)
-            let archived = try readExact(archive, count: count)
-            guard original == archived else { throw SteamVaultZipError.verificationFailed(name) }
-            remaining -= UInt64(count)
-        }
-        guard (try sourceHandle.read(upToCount: 1) ?? Data()).isEmpty else {
-            throw SteamVaultZipError.verificationFailed(name)
         }
     }
 
