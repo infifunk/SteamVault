@@ -74,6 +74,12 @@ enum SteamLog {
         }
     }
 
+    /// Waits for queued file writes to finish. Use at export checkpoints so
+    /// diagnostics survive an abrupt process termination as far as iOS permits.
+    static func flush() {
+        queue.sync {}
+    }
+
     private static func stream(for code: String, message: String) -> LogStream {
         let normalizedCode = code.uppercased()
         let normalizedMessage = message.lowercased()
