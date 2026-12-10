@@ -135,11 +135,23 @@ final class DepotDownloader {
            archivePaths.allSatisfy({ $0.contains("/") }) {
             prefix = only + "/"
         }
+        // Steam depot manifest filenames are relative to the game's install directory.
+        // SteamVault ZIPs retain the full library layout, so remove the known
+        // steamapps/common/<installDir>/ prefix before comparing game payloads.
+        let installFolder = SteamInstallFiles.safeFolderName(app.installDir.isEmpty ? app.name : app.installDir).lowercased()
         var archiveByPath: [String: SteamArchiveEntry] = [:]
         for entry in entries {
-            var path = entry.path
+            var path = entry.path.replacingOccurrences(of: "\\", with: "/")
             if !prefix.isEmpty, path.hasPrefix(prefix) { path.removeFirst(prefix.count) }
-            archiveByPath[path.replacingOccurrences(of:"\\",with:"/").lowercased()] = entry
+            var components = path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+            if components.count >= 3,
+               components[0].caseInsensitiveCompare("steamapps") == .orderedSame,
+               components[1].caseInsensitiveCompare("common") == .orderedSame,
+               components[2].lowercased() == installFolder {
+                components.removeFirst(3)
+            }
+            let normalizedPath = components.joined(separator: "/").lowercased()
+            if !normalizedPath.isEmpty { archiveByPath[normalizedPath] = entry }
         }
         for (keyPath, value) in finalFiles.sorted(by: { $0.key < $1.key }) {
             try Task.checkCancellation()
