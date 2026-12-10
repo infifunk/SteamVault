@@ -22,7 +22,7 @@ enum SVCrashLog {
                 ? String(SteamLog.readLogs().suffix(250_000))
                 : "Diagnostic logging was disabled during the previous session."
             let previousExportLog = SteamLog.isEnabled
-                ? SteamLog.readLog(named: "GameExport-log.txt")
+                ? String(SteamLog.readLog(named: "GameExport-log.txt").suffix(250_000))
                 : "Diagnostic logging was disabled during the previous session."
             let report = """
             SteamVault unexpected-termination report
@@ -37,7 +37,7 @@ enum SVCrashLog {
             Previous SteamVault diagnostics (last 250 KB):
             \(previousDiagnostics)
 
-            Previous GameExport-log.txt:
+            Previous GameExport-log.txt (last 250 KB):
             \(previousExportLog)
             """
             // Replacing this file is intentional only when another abnormal
