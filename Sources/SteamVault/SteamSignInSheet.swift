@@ -7,6 +7,7 @@ struct SteamSignInSheet: View {
     @State private var account = ""
     @State private var password = ""
     @State private var guardCode = ""
+    @AppStorage("steamvault.login.keepActive") private var keepLoginActive = false
 
     var body: some View {
         NavigationStack {
@@ -47,6 +48,11 @@ struct SteamSignInSheet: View {
                         Button("Cancel sign-in", role: .cancel) { model.cancelSignIn() }
                     }
                 } else {
+                    Section("Login protection") {
+                        Toggle("Keep Login Active", isOn: $keepLoginActive)
+                        Text("Requests extra background execution time if you leave SteamVault during sign-in. iOS may still suspend the app before login finishes.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                     Section("Sign-in method") {
                         Picker("Method", selection: $method) {
                             Text("QR code").tag("qr")
