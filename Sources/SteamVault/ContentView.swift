@@ -497,6 +497,13 @@ private struct SettingsScreen: View {
                     LabeledContent("Steam Account", value: library.accountName ?? "Not connected")
                 }
             }
+            Section("Diagnostics") {
+                Toggle("Enable diagnostic logging", isOn: Binding(get: { SteamLog.isEnabled }, set: { SteamLog.setEnabled($0) }))
+                Text("Off by default. Records Steam login, network, download and verification events locally. Credentials and tokens are never logged.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                NavigationLink { DiagnosticsLogScreen() } label: { Label("View Diagnostic Logs", systemImage: "doc.text.magnifyingglass") }
+                    .disabled(!SteamLog.isEnabled)
+            }
             Section("Storage") {
                 NavigationLink {
                     InternalStorageScreen(library: library)
@@ -881,5 +888,32 @@ private struct FileBrowserFileDetailScreen: View {
         } catch {
             previewError = "Couldn't read this file: \\(error.localizedDescription)"
         }
+    }
+}
+
+
+private struct DiagnosticsLogScreen: View {
+    @State private var contents = SteamLog.readLogs()
+    @State private var showingClearConfirmation = false
+    var body: some View {
+        List {
+            Section {
+                Text("AUTH = login, NET = connectivity, DL = downloads, SYS = app diagnostics. Original technical reason codes are retained where available.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                HStack {
+                    Button { contents = SteamLog.readLogs() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+                    Spacer()
+                    if let url = SteamLog.exportURL() { ShareLink(item: url) { Label("Export", systemImage: "square.and.arrow.up") } }
+                }
+            }
+            Section("Log Output") { Text(contents).font(.system(.caption, design: .monospaced)).textSelection(.enabled) }
+            Section { Button("Clear Diagnostic Logs", role: .destructive) { showingClearConfirmation = true } }
+        }
+        .scrollContentBackground(.hidden).background(SteamVaultBackdrop())
+        .navigationTitle("Diagnostics").navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog("Clear all diagnostic logs?", isPresented: $showingClearConfirmation, titleVisibility: .visible) {
+            Button("Clear Logs", role: .destructive) { SteamLog.clear(); contents = SteamLog.readLogs() }
+        }
+        .onAppear { contents = SteamLog.readLogs() }
     }
 }
