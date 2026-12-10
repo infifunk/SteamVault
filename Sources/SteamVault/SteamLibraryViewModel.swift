@@ -194,7 +194,7 @@ final class SteamLibraryViewModel: ObservableObject {
             isDownloadCompleted = false
             isDownloadPaused = false
             downloadStatus = "Download failed: \(SteamSignIn.message(error))"
-            SteamLog.event(code: "DL-001", severity: .error, message: "Download failed", details: "appID=\(appID); \(SteamSignIn.reason(error))")
+            SteamLog.event(code: "DL-001", severity: .error, message: "Download failed", details: "appID=\(appID); errorID=\(SteamSignIn.errorID(error)); reason=\(SteamSignIn.reason(error))")
         }
     }
 
