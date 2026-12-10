@@ -40,6 +40,7 @@ enum SteamVaultZip {
                         progress: @Sendable (SteamVaultZipProgress) -> Void = { _ in }) throws {
         let fm = FileManager.default
         let root = folder.standardizedFileURL
+        SteamLog.event(code: "ZIP-001", message: "Game export ZIP scan started")
         guard let enumerator = fm.enumerator(at: root,
             includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey],
             options: [.skipsHiddenFiles]) else {
@@ -52,6 +53,7 @@ enum SteamVaultZip {
             let values = try url.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
             if values.isDirectory != true { totalBytes += Int64(values.fileSize ?? 0) }
         }
+        SteamLog.event(code: "ZIP-002", message: "Game export file scan completed", details: "total_bytes=\(totalBytes)")
         progress(SteamVaultZipProgress(phase: "Preparing archive", completed: 0, total: max(totalBytes, 1)))
         guard let writerEnumerator = fm.enumerator(at: root,
             includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey],
@@ -68,6 +70,7 @@ enum SteamVaultZip {
             defer { try? output.close() }
             var entries: [Entry] = []
             var offset: UInt64 = 0
+            SteamLog.event(code: "ZIP-003", message: "Game export ZIP creation started", details: "total_bytes=\(totalBytes)")
 
             var processedBytes: Int64 = 0
             while let url = writerEnumerator.nextObject() as? URL {
@@ -167,13 +170,17 @@ enum SteamVaultZip {
             try output.synchronize()
             try output.close()
 
+            SteamLog.event(code: "ZIP-004", message: "Game export ZIP file created", details: "entries=\(entries.count), archive_bytes=\(offset)")
+            SteamLog.event(code: "ZIP-005", message: "Game export ZIP verification started")
             progress(SteamVaultZipProgress(phase: "Verifying ZIP", completed: 0, total: max(totalBytes, 1)))
             try verify(entries: entries, archive: destination,
                        centralOffset: centralOffset, centralSize: centralSize,
                        zip64EndOffset: zip64EndOffset, totalBytes: totalBytes, progress: progress)
+            SteamLog.event(code: "ZIP-006", message: "Game export ZIP verification completed", details: "entries=\(entries.count), source_bytes=\(totalBytes)")
             progress(SteamVaultZipProgress(phase: "Verified", completed: max(totalBytes, 1),
                                            total: max(totalBytes, 1)))
         } catch {
+            SteamLog.event(code: "ZIP-099", severity: .error, message: "Game export ZIP creation or verification failed", details: error.localizedDescription)
             try? fm.removeItem(at: destination)
             throw error
         }
