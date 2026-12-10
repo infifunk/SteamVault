@@ -121,12 +121,14 @@ enum SteamVaultZip {
 
                 var size: UInt64 = 0
                 var crc: UInt32 = 0
+                var sha256 = ""
                 if !isDirectory {
                     // Calculate source CRC while copying, avoiding a separate
                     // full read of every source file before it is archived.
                     let copied = try copyFile(url, to: output)
                     size = copied.size
                     crc = copied.crc
+                    sha256 = copied.sha256
                     offset += size
 
                     // Verify the actual archived bytes before proceeding.
@@ -156,7 +158,7 @@ enum SteamVaultZip {
                     }
                 }
 
-                entries.append(Entry(name: name, crc: crc, sha256: isDirectory ? "" : copied.sha256, size: size,
+                entries.append(Entry(name: name, crc: crc, sha256: sha256, size: size,
                     localOffset: localOffset, dataOffset: dataOffset, isDirectory: isDirectory))
             }
 
