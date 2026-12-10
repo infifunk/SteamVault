@@ -1,5 +1,20 @@
 import Foundation
 
+struct SteamArchiveVerificationReport: Sendable {
+    let appID: UInt32
+    let gameName: String
+    let matched: Int
+    let missing: Int
+    let corrupted: Int
+    let unexpected: Int
+    let depotRecords: [String]
+    let matchedFiles: [String]
+    let missingFiles: [String]
+    let corruptedFiles: [String]
+    let unexpectedFiles: [String]
+    var passed: Bool { missing == 0 && corrupted == 0 && unexpected == 0 && matched > 0 }
+}
+
 enum SteamArchiveValidationError: LocalizedError {
     case malformed(String)
     case unsupportedCompression(String)
