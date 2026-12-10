@@ -93,6 +93,79 @@ final class DepotDownloader {
 
     // MARK: - Public API
 
+    /// Read-only verification of extracted archive contents against Steam's current depot manifests.
+    /// This deliberately does not create install paths, journals, or download/repair chunks.
+    func verifyExtractedDirectory(_ sourceApp: SteamAppInfo, root: URL,
+                                  ownedDepots: Set<UInt32>) async throws -> SteamArchiveVerificationReport {
+        var app = sourceApp
+        let depots = app.installDepots(ownedDLC: ownedDepots)
+        guard !depots.isEmpty else { throw SteamError.depotNotFound(app.appID) }
+        let hosts = try await contentServers(appID: app.appID)
+        guard !hosts.isEmpty else { throw SteamError.chunkDownloadFailed("No Steam content servers are available.") }
+
+        var expected = Set<String>()
+        var matched = 0, missing = 0, corrupted = 0
+        var matchedNames: [String] = [], missingNames: [String] = [], corruptedNames: [String] = []
+        var checkedDepots: [String] = []
+        var folded: [String: String] = [:]
+        for depot in depots {
+            try Task.checkCancellation()
+            guard let gid = depot.manifestID(app.branch) else { continue }
+            let key = try await depotKey(depotID: depot.depotID, appID: app.appID)
+            let contentAppID = !app.freeToDownload ? (depot.fromApp ?? app.appID) : app.appID
+            let manifest = try await fetchManifest(depotID: depot.depotID, appID: contentAppID,
+                manifestGID: gid, key: key, hosts: hosts,
+                branch: depot.hasOwnManifest(app.branch) ? app.branch : nil)
+            checkedDepots.append("\(depot.depotID):\(gid)")
+            for file in manifest.files where !file.isDirectory && file.flags & 0x200 == 0 {
+                guard let relative = SteamInstallFiles.safeRelativePath(file.filename, folded: &folded) else { continue }
+                let keyPath = relative.replacingOccurrences(of: "\\", with: "/").lowercased()
+                expected.insert(keyPath)
+                let fileURL = root.appendingPathComponent(relative)
+                let attrs = try? FileManager.default.attributesOfItem(atPath: fileURL.path)
+                guard let attrs, let type = attrs[.type] as? FileAttributeType, type == .typeRegular else {
+                    missing += 1; missingNames.append(relative); continue
+                }
+                let size = (attrs[.size] as? NSNumber)?.uint64Value ?? 0
+                guard size == file.size else {
+                    corrupted += 1; corruptedNames.append(relative + " (size mismatch)"); continue
+                }
+                let checks = try Self.checkFile(fileURL.path, chunks: file.chunks)
+                if checks.allSatisfy({ $0 }) {
+                    matched += 1; matchedNames.append(relative)
+                } else {
+                    corrupted += 1; corruptedNames.append(relative)
+                }
+            }
+        }
+        guard !checkedDepots.isEmpty else {
+            throw SteamError.manifestFetchFailed("Steam returned no usable depot manifests for this game.")
+        }
+        var archiveFiles = Set<String>()
+        if let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]) {
+            while let url = enumerator.nextObject() as? URL {
+                let values = try? url.resourceValues(forKeys: [.isRegularFileKey])
+                guard values?.isRegularFile == true else { continue }
+                let rel = String(url.standardizedFileURL.path.dropFirst(root.standardizedFileURL.path.count + 1))
+                    .replacingOccurrences(of: "\\", with: "/").lowercased()
+                archiveFiles.insert(rel)
+            }
+        }
+        // SteamVault ZIP exports have one enclosing install-folder directory.
+        if let first = archiveFiles.first, first.contains("/") {
+            let prefix = first.split(separator: "/").first.map(String.init) ?? ""
+            if !prefix.isEmpty, archiveFiles.allSatisfy({ $0.hasPrefix(prefix + "/") }) {
+                archiveFiles = Set(archiveFiles.map { String($0.dropFirst(prefix.count + 1)) })
+            }
+        }
+        let unexpectedNames = archiveFiles.subtracting(expected).sorted()
+        return SteamArchiveVerificationReport(appID: app.appID, gameName: app.name,
+            matched: matched, missing: missing, corrupted: corrupted,
+            unexpected: unexpectedNames.count, depotRecords: checkedDepots,
+            matchedFiles: matchedNames, missingFiles: missingNames,
+            corruptedFiles: corruptedNames, unexpectedFiles: unexpectedNames)
+    }
+
     /// Download an app into `steamApps/common/<installdir>` and write its
     /// appmanifest. Returns the install folder. Throws CancellationError when
     /// the calling task is cancelled; completed chunks stay journaled.
