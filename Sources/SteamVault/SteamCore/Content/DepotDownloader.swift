@@ -686,7 +686,10 @@ final class DepotDownloader {
             try write(data, to: path, offset: chunk.offset)
             return
         }
-        throw lastError
+        let fileName = URL(fileURLWithPath: path).lastPathComponent
+        let detail = "File: \(fileName); chunk: \(chunk.shaHex); attempts: \(max(1, attempts)); reason: \(Self.failureReason(lastError))"
+        SteamLog.event("[steam-depot] chunk permanently failed \(detail)")
+        throw SteamError.chunkDownloadFailed("Failed file \(fileName) after \(max(1, attempts)) attempts. \(Self.failureReason(lastError))")
     }
 
     /// One chunk from the PC's Steam client. Valve's client sends it decrypted
