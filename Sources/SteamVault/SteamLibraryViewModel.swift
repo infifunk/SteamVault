@@ -54,7 +54,7 @@ final class SteamLibraryViewModel: ObservableObject {
             accountName = SteamSignIn.accountName
         } catch {
             errorMessage = SteamSignIn.message(error)
-            SteamLog.event(code: "NET-001", severity: .error, message: "Steam library refresh failed", details: SteamSignIn.reason(error))
+            SteamLog.event(code: "NET-004", severity: .error, message: "Steam library refresh failed", details: SteamSignIn.reason(error))
         }
     }
 
