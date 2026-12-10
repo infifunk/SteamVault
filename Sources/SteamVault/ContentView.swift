@@ -826,33 +826,56 @@ private struct InstalledDownloadRow: View {
     @State private var confirmDelete = false
 
     var body: some View {
-        HStack(spacing: 13) {
+        ZStack(alignment: .bottomLeading) {
             SteamArtwork(appID: app.appID, kind: .capsule)
-                .frame(width: 104, height: 59)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .frame(height: 142)
+                .frame(maxWidth: .infinity)
+                .overlay {
+                    LinearGradient(
+                        colors: [.clear, .black.opacity(0.18), .black.opacity(0.82)],
+                        startPoint: .center,
+                        endPoint: .bottom
+                    )
+                }
 
-            VStack(alignment: .leading, spacing: 5) {
-                Text(app.name).font(.subheadline.weight(.semibold)).lineLimit(2)
-                Label("Installed", systemImage: "checkmark.circle.fill")
-                    .font(.caption.weight(.medium)).foregroundStyle(.green)
+            HStack(alignment: .bottom, spacing: 12) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(app.name)
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                        .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
+                    Label("Installed", systemImage: "checkmark.circle.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.92))
+                }
+
+                Spacer(minLength: 8)
+
+                Button(role: .destructive) {
+                    confirmDelete = true
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 9)
+                        .background(.black.opacity(0.55), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(library.activeDownloadAppID != nil)
+                .accessibilityLabel("Delete \\(app.name) game files")
             }
-
-            Spacer(minLength: 4)
-
-            Button(role: .destructive) {
-                confirmDelete = true
-            } label: {
-                Image(systemName: "trash")
-                    .font(.body.weight(.semibold))
-                    .frame(width: 38, height: 38)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.bordered)
-            .tint(.red)
-            .disabled(library.activeDownloadAppID != nil)
-            .accessibilityLabel("Delete \\(app.name) game files")
+            .padding(14)
         }
-        .padding(.vertical, 5)
+        .frame(height: 142)
+        .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 17, style: .continuous)
+                .stroke(.white.opacity(0.12), lineWidth: 1)
+        }
+        .listRowInsets(EdgeInsets(top: 7, leading: 0, bottom: 7, trailing: 0))
+        .listRowBackground(Color.clear)
         .confirmationDialog("Delete \\(app.name)?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete Game Files", role: .destructive) {
                 _ = library.deleteGameFiles(appID: app.appID)
@@ -863,7 +886,6 @@ private struct InstalledDownloadRow: View {
         }
     }
 }
-
 private struct DownloadProgressCard: View {
     @ObservedObject var library: SteamLibraryViewModel
     let title: String
