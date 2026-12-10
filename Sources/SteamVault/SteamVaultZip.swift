@@ -13,12 +13,14 @@ struct SteamVaultZipProgress: Sendable {
 
 enum SteamVaultZipError: LocalizedError {
     case archiveTooLarge
+    case insufficientStorage
     case unreadableFile(String)
     case verificationFailed(String)
 
     var errorDescription: String? {
         switch self {
         case .archiveTooLarge: return "The selected folder exceeds the supported ZIP64 limits."
+        case .insufficientStorage: return "Not enough free storage to safely create this ZIP. Free up space and try again."
         case .unreadableFile(let name): return "Couldn't read \(name) while creating the ZIP."
         case .verificationFailed(let name): return "ZIP verification failed for \(name). The archive will not be exported."
         }
@@ -65,6 +67,18 @@ enum SteamVaultZip {
             }
         }
         SteamLog.event(code: "ZIP-002", message: "Game export file scan completed", details: "total_bytes=\(totalBytes)")
+        // A full-size STORE archive needs approximately the source folder's
+        // size again, plus headroom for ZIP metadata and the export handoff.
+        let capacityURL = FileManager.default.temporaryDirectory
+        if let available = try? capacityURL.resourceValues(
+            forKeys: [.volumeAvailableCapacityForImportantUsageKey]
+        ).volumeAvailableCapacityForImportantUsage,
+           available < totalBytes + 1_073_741_824 {
+            SteamLog.event(code: "ZIP-SPACE", severity: .error,
+                message: "Insufficient free storage for ZIP export")
+            SteamLog.flush()
+            throw SteamVaultZipError.insufficientStorage
+        }
         progress(SteamVaultZipProgress(phase: "Preparing archive", completed: 0, total: max(totalBytes, 1),
                                        completedFiles: 0, totalFiles: expectedFiles, currentFile: ""))
         guard let writerEnumerator = fm.enumerator(at: root,
@@ -141,7 +155,7 @@ enum SteamVaultZip {
                             SVCrashLog.updateExport(currentFile: relative,
                                 completedBytes: overallBytes, completedFiles: verifiedFiles)
                             SteamLog.event(code: "ZIP-PROGRESS", message: "Large file export checkpoint",
-                                details: "file=\\(relative), file_bytes=\\(fileBytes), total_bytes=\\(overallBytes)")
+                                details: "file=\(relative), file_bytes=\(fileBytes), total_bytes=\(overallBytes)")
                             SteamLog.flush()
                         }
                     }
@@ -170,7 +184,7 @@ enum SteamVaultZip {
                     SVCrashLog.updateExport(currentFile: relative,
                         completedBytes: processedBytes, completedFiles: verifiedFiles)
                     SteamLog.event(code: "ZIP-FILE", message: "ZIP file completed and verified",
-                        details: "file=\\(relative), bytes=\\(size), completed=\\(verifiedFiles)/\\(expectedFiles)")
+                        details: "file=\(relative), bytes=\(size), completed=\(verifiedFiles)/\(expectedFiles)")
                     SteamLog.flush()
                     progress(SteamVaultZipProgress(phase: "Creating & verifying ZIP",
                                                    completed: processedBytes, total: max(totalBytes, 1),
