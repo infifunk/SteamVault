@@ -243,9 +243,34 @@ enum SteamVaultZip {
             throw SteamVaultZipError.verificationFailed("central directory length")
         }
         try archiveHandle.seek(toOffset: zip64EndOffset)
-        let signature = try readExact(archiveHandle, count: 4)
-        guard signature.u32(at: 0) == 0x06064b50 else {
+        let zip64End = try readExact(archiveHandle, count: 56)
+        guard zip64End.u32(at: 0) == 0x06064b50,
+              zip64End.u64(at: 4) == 44,
+              zip64End.u64(at: 24) == UInt64(entries.count),
+              zip64End.u64(at: 32) == UInt64(entries.count),
+              zip64End.u64(at: 40) == centralSize,
+              zip64End.u64(at: 48) == centralOffset else {
             throw SteamVaultZipError.verificationFailed("ZIP64 end record")
+        }
+        let locator = try readExact(archiveHandle, count: 20)
+        guard locator.u32(at: 0) == 0x07064b50,
+              locator.u32(at: 4) == 0,
+              locator.u64(at: 8) == zip64EndOffset,
+              locator.u32(at: 16) == 1 else {
+            throw SteamVaultZipError.verificationFailed("ZIP64 locator")
+        }
+        let end = try readExact(archiveHandle, count: 22)
+        guard end.u32(at: 0) == 0x06054b50,
+              end.u16(at: 8) == UInt16.max,
+              end.u16(at: 10) == UInt16.max,
+              end.u32(at: 12) == UInt32.max,
+              end.u32(at: 16) == UInt32.max,
+              end.u16(at: 20) == 0 else {
+            throw SteamVaultZipError.verificationFailed("ZIP end record")
+        }
+        let archiveLength = try archiveHandle.offset()
+        guard archiveLength == zip64EndOffset + 56 + 20 + 22 else {
+            throw SteamVaultZipError.verificationFailed("archive length")
         }
     }
 
