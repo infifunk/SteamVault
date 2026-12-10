@@ -90,7 +90,7 @@ enum SteamVaultZip {
            let attributes = try? fm.attributesOfItem(atPath: destination.path),
            let archiveSize = attributes[.size] as? NSNumber,
            archiveSize.uint64Value >= saved.offset,
-           validateResume(saved, root: root, archive: destination) {
+           validateResume(saved, root: root, archive: destination, progress: progress) {
             resumeState = saved
         }
 
@@ -368,8 +368,11 @@ enum SteamVaultZip {
 
     /// Re-check both the original source files and their completed ZIP payloads
     /// before trusting a checkpoint after an app/process interruption.
-    private static func validateResume(_ journal: ResumeJournal, root: URL, archive: URL) -> Bool {
+    private static func validateResume(_ journal: ResumeJournal, root: URL, archive: URL,
+                                       progress: @Sendable (SteamVaultZipProgress) -> Void) -> Bool {
         do {
+            var validatedBytes: Int64 = 0
+            var validatedFiles = 0
             let archiveHandle = try FileHandle(forReadingFrom: archive)
             defer { try? archiveHandle.close() }
             let prefix = root.lastPathComponent + "/"
@@ -397,6 +400,14 @@ enum SteamVaultZip {
                       sourceChecksum.sha256 == entry.sha256,
                       archivedChecksum.crc == entry.crc,
                       archivedChecksum.sha256 == entry.sha256 else { return false }
+                validatedBytes += Int64(entry.size)
+                validatedFiles += 1
+                SVCrashLog.updateExport(currentFile: relative,
+                    completedBytes: validatedBytes, completedFiles: validatedFiles)
+                progress(SteamVaultZipProgress(phase: "Validating resume checkpoint",
+                    completed: validatedBytes, total: max(journal.processedBytes, 1),
+                    completedFiles: validatedFiles, totalFiles: journal.verifiedFiles,
+                    currentFile: relative))
             }
             return true
         } catch {
