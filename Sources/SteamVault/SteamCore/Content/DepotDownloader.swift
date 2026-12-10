@@ -108,6 +108,7 @@ final class DepotDownloader {
         var matchedNames: [String] = [], missingNames: [String] = [], corruptedNames: [String] = []
         var checkedDepots: [String] = []
         var folded: [String: String] = [:]
+        var finalFiles: [String: (String, DepotManifest.FileEntry)] = [:]
         for depot in depots {
             try Task.checkCancellation()
             guard let gid = depot.manifestID(app.branch) else { continue }
@@ -121,25 +122,31 @@ final class DepotDownloader {
                 guard let relative = SteamInstallFiles.safeRelativePath(file.filename, folded: &folded) else { continue }
                 let keyPath = relative.replacingOccurrences(of: "\\", with: "/").lowercased()
                 expected.insert(keyPath)
-                let fileURL = root.appendingPathComponent(relative)
-                let attrs = try? FileManager.default.attributesOfItem(atPath: fileURL.path)
-                guard let attrs, let type = attrs[.type] as? FileAttributeType, type == .typeRegular else {
-                    missing += 1; missingNames.append(relative); continue
-                }
-                let size = (attrs[.size] as? NSNumber)?.uint64Value ?? 0
-                guard size == file.size else {
-                    corrupted += 1; corruptedNames.append(relative + " (size mismatch)"); continue
-                }
-                let checks = try Self.checkFile(fileURL.path, chunks: file.chunks)
-                if checks.allSatisfy({ $0 }) {
-                    matched += 1; matchedNames.append(relative)
-                } else {
-                    corrupted += 1; corruptedNames.append(relative)
-                }
+                // Later depots override earlier depots for overlapping paths, matching Steam's install order.
+                finalFiles[keyPath] = (relative, file)
             }
         }
         guard !checkedDepots.isEmpty else {
             throw SteamError.manifestFetchFailed("Steam returned no usable depot manifests for this game.")
+        }
+        for (_, value) in finalFiles.sorted(by: { $0.key < $1.key }) {
+            try Task.checkCancellation()
+            let (relative, file) = value
+            let fileURL = root.appendingPathComponent(relative)
+            let attrs = try? FileManager.default.attributesOfItem(atPath: fileURL.path)
+            guard let attrs, let type = attrs[.type] as? FileAttributeType, type == .typeRegular else {
+                missing += 1; missingNames.append(relative); continue
+            }
+            let size = (attrs[.size] as? NSNumber)?.uint64Value ?? 0
+            guard size == file.size else {
+                corrupted += 1; corruptedNames.append(relative + " (size mismatch)"); continue
+            }
+            let checks = try Self.checkFile(fileURL.path, chunks: file.chunks)
+            if checks.allSatisfy({ $0 }) {
+                matched += 1; matchedNames.append(relative)
+            } else {
+                corrupted += 1; corruptedNames.append(relative)
+            }
         }
         var archiveFiles = Set<String>()
         if let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]) {
