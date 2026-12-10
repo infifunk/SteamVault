@@ -354,54 +354,52 @@ final class SteamLibraryViewModel: ObservableObject {
     @Published private(set) var archiveVerificationError: String?
     @Published private(set) var isArchiveVerifying = false
 
-    func validateArchive(_ url: URL, appID: UInt32) async {
+    func validateArchive(_ url: URL) async {
         guard !isArchiveVerifying, activeDownloadAppID == nil else {
             archiveVerificationError = "Pause the active download before validating an archive."
-            return
-        }
-        guard let appInfo = supportedApps[appID] else {
-            archiveVerificationError = "Select a game from your Steam library first."
             return
         }
         isArchiveVerifying = true
         archiveVerificationReport = nil
         archiveVerificationError = nil
         let accessed = url.startAccessingSecurityScopedResource()
-        let temp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("SteamVault-Verify-\(UUID().uuidString)", isDirectory: true)
         defer {
             if accessed { url.stopAccessingSecurityScopedResource() }
-            try? FileManager.default.removeItem(at: temp)
             isArchiveVerifying = false
         }
         do {
-            try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
-            let extracted = temp.appendingPathComponent("contents", isDirectory: true)
-            let entries = try await Task.detached(priority: .userInitiated) { try SteamArchiveReader.extract(url, to: extracted) }.value
+            let entries = try await Task.detached(priority:.userInitiated) {
+                try SteamArchiveReader.entries(in:url)
+            }.value
             guard !entries.isEmpty else { throw SteamArchiveValidationError.malformed("archive contains no files") }
-            // SteamVault exports wrap game files in one install-directory folder.
-            let topFolders = Set(entries.compactMap { $0.split(separator: "/").first.map(String.init) })
-            let verifyRoot: URL
-            if topFolders.count == 1, let top = topFolders.first,
-               FileManager.default.fileExists(atPath: extracted.appendingPathComponent(top).path) {
-                verifyRoot = extracted.appendingPathComponent(top, isDirectory: true)
-            } else {
-                verifyRoot = extracted
+            let candidates = libraryApps.filter { app in
+                let idSuffix = "[\(app.appID)]"
+                let install = SteamInstallFiles.safeFolderName(app.installDir.isEmpty ? app.name : app.installDir)
+                return entries.contains { entry in
+                    let first = entry.path.split(separator:"/").first.map(String.init) ?? ""
+                    return first.hasSuffix(idSuffix) || first.caseInsensitiveCompare(install) == .orderedSame
+                }
+            }
+            guard candidates.count == 1, let detected = candidates.first else {
+                if candidates.count > 1 {
+                    throw SteamArchiveValidationError.malformed("More than one Steam game matched this archive. Export one game per ZIP.")
+                }
+                throw SteamArchiveValidationError.malformed("Could not identify this ZIP as a game in your signed-in Steam library. Use a SteamVault game export that retains its game folder name.")
             }
             let fetcher = try await connectedFetcher()
-            guard let app = try await fetcher.fetchInstallInfo(appID: appID) else {
-                throw SteamError.depotNotFound(appID)
+            guard let app = try await fetcher.fetchInstallInfo(appID:detected.appID) else {
+                throw SteamError.depotNotFound(detected.appID)
             }
             let owned = try await fetcher.ownedDepotIDs()
-            let engine = DepotDownloader(session: session!)
-            let report = try await engine.verifyExtractedDirectory(app, root: verifyRoot, ownedDepots: owned)
+            let engine = DepotDownloader(session:session!)
+            let report = try await engine.verifyArchive(app, archive:url, entries:entries, ownedDepots:owned)
             archiveVerificationReport = report
-            SteamLog.event(code: "ZIP-VERIFY", message: "Steam archive verification completed",
-                details: "appID=\(appID); matched=\(report.matched); missing=\(report.missing); corrupted=\(report.corrupted); unexpected=\(report.unexpected)")
+            SteamLog.event(code:"ZIP-VERIFY", message:"Steam archive verification completed",
+                details:"appID=\(report.appID); matched=\(report.matched); missing=\(report.missing); corrupted=\(report.corrupted); unexpected=\(report.unexpected)")
         } catch {
             archiveVerificationError = error.localizedDescription
-            SteamLog.event(code: "ZIP-VERIFY", severity: .error, message: "Steam archive verification incomplete",
-                details: "appID=\(appID); reason=\(error.localizedDescription)")
+            SteamLog.event(code:"ZIP-VERIFY", severity:.error, message:"Steam archive verification incomplete",
+                details:"reason=\(error.localizedDescription)")
         }
     }
 
