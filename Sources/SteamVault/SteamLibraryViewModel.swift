@@ -377,7 +377,7 @@ final class SteamLibraryViewModel: ObservableObject {
         do {
             try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
             let extracted = temp.appendingPathComponent("contents", isDirectory: true)
-            let entries = try SteamArchiveReader.extract(url, to: extracted)
+            let entries = try await Task.detached(priority: .userInitiated) { try SteamArchiveReader.extract(url, to: extracted) }.value
             guard !entries.isEmpty else { throw SteamArchiveValidationError.malformed("archive contains no files") }
             // SteamVault exports wrap game files in one install-directory folder.
             let topFolders = Set(entries.compactMap { $0.split(separator: "/").first.map(String.init) })
