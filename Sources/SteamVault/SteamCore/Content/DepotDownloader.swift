@@ -95,8 +95,8 @@ final class DepotDownloader {
 
     /// Read-only verification of extracted archive contents against Steam's current depot manifests.
     /// This deliberately does not create install paths, journals, or download/repair chunks.
-    func verifyExtractedDirectory(_ sourceApp: SteamAppInfo, root: URL,
-                                  ownedDepots: Set<UInt32>) async throws -> SteamArchiveVerificationReport {
+    func verifyArchive(_ sourceApp: SteamAppInfo, archive: URL,
+                       entries: [SteamArchiveEntry], ownedDepots: Set<UInt32>) async throws -> SteamArchiveVerificationReport {
         var app = sourceApp
         let depots = app.installDepots(ownedDLC: ownedDepots)
         guard !depots.isEmpty else { throw SteamError.depotNotFound(app.appID) }
@@ -120,50 +120,50 @@ final class DepotDownloader {
             checkedDepots.append("\(depot.depotID):\(gid)")
             for file in manifest.files where !file.isDirectory && file.flags & 0x200 == 0 {
                 guard let relative = SteamInstallFiles.safeRelativePath(file.filename, folded: &folded) else { continue }
-                let keyPath = relative.replacingOccurrences(of: "\\", with: "/").lowercased()
-                expected.insert(keyPath)
-                // Later depots override earlier depots for overlapping paths, matching Steam's install order.
-                finalFiles[keyPath] = (relative, file)
+                let normalized = relative.replacingOccurrences(of: "\\", with: "/").lowercased()
+                expected.insert(normalized)
+                finalFiles[normalized] = (relative, file)
             }
         }
-        guard !checkedDepots.isEmpty else {
-            throw SteamError.manifestFetchFailed("Steam returned no usable depot manifests for this game.")
+        guard !checkedDepots.isEmpty else { throw SteamError.manifestFetchFailed("Steam returned no usable depot manifests for this game.") }
+
+        // Ignore one common wrapper folder added by ZIP export. Paths beneath it remain intact.
+        let archivePaths = entries.map { $0.path }
+        let firstComponents = Set(archivePaths.compactMap { $0.split(separator:"/").first.map(String.init) })
+        var prefix = ""
+        if firstComponents.count == 1, let only = firstComponents.first,
+           archivePaths.allSatisfy({ $0.contains("/") }) {
+            prefix = only + "/"
         }
-        for (_, value) in finalFiles.sorted(by: { $0.key < $1.key }) {
+        var archiveByPath: [String: SteamArchiveEntry] = [:]
+        for entry in entries {
+            var path = entry.path
+            if !prefix.isEmpty, path.hasPrefix(prefix) { path.removeFirst(prefix.count) }
+            archiveByPath[path.replacingOccurrences(of:"\\",with:"/").lowercased()] = entry
+        }
+        for (keyPath, value) in finalFiles.sorted(by: { $0.key < $1.key }) {
             try Task.checkCancellation()
             let (relative, file) = value
-            let fileURL = root.appendingPathComponent(relative)
-            let attrs = try? FileManager.default.attributesOfItem(atPath: fileURL.path)
-            guard let attrs, let type = attrs[.type] as? FileAttributeType, type == .typeRegular else {
+            guard let entry = archiveByPath[keyPath] else {
                 missing += 1; missingNames.append(relative); continue
             }
-            let size = (attrs[.size] as? NSNumber)?.uint64Value ?? 0
-            guard size == file.size else {
+            guard entry.uncompressedSize == file.size else {
                 corrupted += 1; corruptedNames.append(relative + " (size mismatch)"); continue
             }
-            let checks = try await Task.detached(priority: .userInitiated) { try Self.checkFile(fileURL.path, chunks: file.chunks) }.value
-            if checks.allSatisfy({ $0 }) {
+            let checks = try await Task.detached(priority:.userInitiated) {
+                try SteamArchiveReader.verify(entry, archive: archive, chunks: file.chunks)
+            }.value
+            if !checks.isEmpty && checks.allSatisfy({ $0 }) {
                 matched += 1; matchedNames.append(relative)
             } else {
                 corrupted += 1; corruptedNames.append(relative)
             }
         }
-        var archiveFiles = Set<String>()
-        if let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]) {
-            while let url = enumerator.nextObject() as? URL {
-                let values = try? url.resourceValues(forKeys: [.isRegularFileKey])
-                guard values?.isRegularFile == true else { continue }
-                let rel = String(url.standardizedFileURL.path.dropFirst(root.standardizedFileURL.path.count + 1))
-                    .replacingOccurrences(of: "\\", with: "/").lowercased()
-                archiveFiles.insert(rel)
-            }
-        }
-        let unexpectedNames = archiveFiles.subtracting(expected).sorted()
-        return SteamArchiveVerificationReport(appID: app.appID, gameName: app.name,
-            matched: matched, missing: missing, corrupted: corrupted,
-            unexpected: unexpectedNames.count, depotRecords: checkedDepots,
-            matchedFiles: matchedNames, missingFiles: missingNames,
-            corruptedFiles: corruptedNames, unexpectedFiles: unexpectedNames)
+        let unexpectedNames = archiveByPath.keys.filter { !expected.contains($0) }.sorted()
+        return SteamArchiveVerificationReport(appID:app.appID, gameName:app.name,
+            matched:matched, missing:missing, corrupted:corrupted, unexpected:unexpectedNames.count,
+            depotRecords:checkedDepots, matchedFiles:matchedNames, missingFiles:missingNames,
+            corruptedFiles:corruptedNames, unexpectedFiles:unexpectedNames)
     }
 
     /// Download an app into `steamApps/common/<installdir>` and write its
