@@ -254,7 +254,10 @@ final class SteamSignInModel: ObservableObject {
         signInBusy = true; signInError = nil
         Task { @MainActor in
             do { try await credentials.submitSteamGuardCode(code, type: type) }
-            catch { signInError = SteamSignIn.message(error); signInBusy = false }
+            catch {
+                signInError = SteamSignIn.message(error); signInBusy = false
+                SteamLog.event(code: "AUTH-001", severity: .error, message: "Steam Guard code submission failed", details: SteamSignIn.reason(error))
+            }
         }
     }
 
