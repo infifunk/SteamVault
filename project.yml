@@ -21,8 +21,8 @@ targets:
     type: application
     platform: iOS
     sources:
-      - path: Sources/SteamVault
-      - path: Sources/Shared/DownloadActivityAttributes.swift
+      - Sources/SteamVault
+      - Sources/Shared/DownloadActivityAttributes.swift
     dependencies:
       - target: SteamVaultLiveActivity
         embed: true
@@ -54,8 +54,8 @@ targets:
     type: app-extension
     platform: iOS
     sources:
-      - path: Sources/SteamVaultLiveActivity
-      - path: Sources/Shared/DownloadActivityAttributes.swift
+      - Sources/SteamVaultLiveActivity
+      - Sources/Shared/DownloadActivityAttributes.swift
     info:
       properties:
         NSExtension:
