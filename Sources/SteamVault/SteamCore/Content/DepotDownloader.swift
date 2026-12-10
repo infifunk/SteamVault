@@ -184,7 +184,14 @@ final class DepotDownloader {
                 }
             }
             let normalizedPath = components.joined(separator: "/").lowercased()
-            if !normalizedPath.isEmpty { archiveByPath[normalizedPath] = entry }
+            // Steam appmanifest files are library metadata, not depot payload.
+            // They are exported for a usable Steam library layout but must not
+            // be counted as unexpected game files.
+            let isAppManifest = components.last?.lowercased().hasPrefix("appmanifest_") == true
+                && components.last?.lowercased().hasSuffix(".acf") == true
+            if !normalizedPath.isEmpty && !isAppManifest {
+                archiveByPath[normalizedPath] = entry
+            }
         }
         for (keyPath, value) in finalFiles.sorted(by: { $0.key < $1.key }) {
             try Task.checkCancellation()
