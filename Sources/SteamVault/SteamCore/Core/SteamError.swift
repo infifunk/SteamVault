@@ -63,6 +63,40 @@ enum SteamError: LocalizedError, Equatable {
     /// kept beta code for it (or none is kept).
     case betaCodeNeeded(String)
 
+    /// Stable SteamVault-owned identifier. Never reuse an ID for a different failure.
+    var errorID: String {
+        switch self {
+        case .authenticationFailed: return "SV-AUTH-001"
+        case .invalidCredentials: return "SV-AUTH-002"
+        case .rateLimited: return "SV-AUTH-003"
+        case .accountDisabled: return "SV-AUTH-004"
+        case .rsaKeyFetchFailed: return "SV-AUTH-005"
+        case .qrCodeExpired: return "SV-AUTH-006"
+        case .authSessionExpired: return "SV-AUTH-007"
+        case .logonDenied: return "SV-AUTH-008"
+        case .depotKeyNotFound: return "SV-AUTH-009"
+        case .connectionTimeout: return "SV-NET-001"
+        case .noServersAvailable: return "SV-NET-002"
+        case .connectionFailed: return "SV-NET-003"
+        case .transportFailed: return "SV-NET-004"
+        case .disconnected: return "SV-NET-005"
+        case .appInfoNotFound: return "SV-LIB-001"
+        case .depotNotFound: return "SV-LIB-002"
+        case .betaCodeNeeded: return "SV-LIB-003"
+        case .manifestFetchFailed: return "SV-DL-001"
+        case .chunkDownloadFailed: return "SV-DL-002"
+        case .contentHTTP: return "SV-DL-003"
+        case .contentRefused: return "SV-DL-004"
+        case .decryptionFailed: return "SV-DL-005"
+        case .decompressionFailed: return "SV-DL-006"
+        case .chunkDecodeFailed: return "SV-DL-007"
+        case .checksumMismatch: return "SV-DL-008"
+        case .insufficientDiskSpace: return "SV-STORAGE-001"
+        case .protobufError: return "SV-PROTO-001"
+        case .invalidMessage: return "SV-PROTO-002"
+        }
+    }
+
     var errorDescription: String? {
         switch self {
         case .authenticationFailed(let reason):
