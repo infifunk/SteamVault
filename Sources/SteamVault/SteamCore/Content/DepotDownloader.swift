@@ -141,7 +141,7 @@ final class DepotDownloader {
             guard size == file.size else {
                 corrupted += 1; corruptedNames.append(relative + " (size mismatch)"); continue
             }
-            let checks = try Self.checkFile(fileURL.path, chunks: file.chunks)
+            let checks = try await Task.detached(priority: .userInitiated) { try Self.checkFile(fileURL.path, chunks: file.chunks) }.value
             if checks.allSatisfy({ $0 }) {
                 matched += 1; matchedNames.append(relative)
             } else {
