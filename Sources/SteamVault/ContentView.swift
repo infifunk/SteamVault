@@ -777,17 +777,39 @@ private struct ActiveDownloadBanner: View {
 
 private struct DownloadsScreen: View {
     @ObservedObject var library: SteamLibraryViewModel
-    private var visibleAppID: UInt32? { library.activeDownloadAppID ?? library.lastDownloadAppID }
+
+    private var visibleAppID: UInt32? {
+        library.activeDownloadAppID ?? (library.isDownloadPaused ? library.lastDownloadAppID : nil)
+    }
+    private var installedApps: [SteamAppInfo] {
+        library.libraryApps.filter { library.isInstalled($0.appID) }
+    }
+
     var body: some View {
         List {
-            Section("Downloads") {
-                if let id = visibleAppID,
-                   let app = library.libraryApps.first(where: { $0.appID == id }) {
+            if let id = visibleAppID,
+               let app = library.libraryApps.first(where: { $0.appID == id }) {
+                Section("Downloading") {
                     DownloadProgressCard(library: library, title: app.name)
-                } else {
-                    ContentUnavailableView("No downloads yet", systemImage: "arrow.down.circle", description: Text("Downloads you start from a game page appear here."))
                 }
             }
+
+            Section("Installed") {
+                if installedApps.isEmpty {
+                    if visibleAppID == nil {
+                        ContentUnavailableView("No downloads yet", systemImage: "arrow.down.circle",
+                            description: Text("Games you download from your Steam library will appear here."))
+                    } else {
+                        Text("Your installed games will appear here when the download finishes.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                } else {
+                    ForEach(installedApps, id: \\.appID) { app in
+                        InstalledDownloadRow(app: app, library: library)
+                    }
+                }
+            }
+
             Section {
                 Label("Files are saved in On My iPhone › SteamVault › Downloads.", systemImage: "folder")
                     .font(.footnote).foregroundStyle(.secondary)
@@ -795,6 +817,50 @@ private struct DownloadsScreen: View {
         }
         .scrollContentBackground(.hidden)
         .background(SteamVaultBackdrop())
+    }
+}
+
+private struct InstalledDownloadRow: View {
+    let app: SteamAppInfo
+    @ObservedObject var library: SteamLibraryViewModel
+    @State private var confirmDelete = false
+
+    var body: some View {
+        HStack(spacing: 13) {
+            SteamArtwork(appID: app.appID, kind: .capsule)
+                .frame(width: 104, height: 59)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 5) {
+                Text(app.name).font(.subheadline.weight(.semibold)).lineLimit(2)
+                Label("Installed", systemImage: "checkmark.circle.fill")
+                    .font(.caption.weight(.medium)).foregroundStyle(.green)
+            }
+
+            Spacer(minLength: 4)
+
+            Button(role: .destructive) {
+                confirmDelete = true
+            } label: {
+                Image(systemName: "trash")
+                    .font(.body.weight(.semibold))
+                    .frame(width: 38, height: 38)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.bordered)
+            .tint(.red)
+            .disabled(library.activeDownloadAppID != nil)
+            .accessibilityLabel("Delete \\(app.name) game files")
+        }
+        .padding(.vertical, 5)
+        .confirmationDialog("Delete \\(app.name)?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete Game Files", role: .destructive) {
+                _ = library.deleteGameFiles(appID: app.appID)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This removes the downloaded game files from SteamVault. It does not affect your Steam account.")
+        }
     }
 }
 
