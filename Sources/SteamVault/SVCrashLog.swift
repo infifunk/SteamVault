@@ -18,6 +18,9 @@ enum SVCrashLog {
         let fm = FileManager.default
         if fm.fileExists(atPath: marker.path) {
             let timestamp = ISO8601DateFormatter().string(from: Date())
+            let previousDiagnostics = SteamLog.isEnabled
+                ? String(SteamLog.readLogs().suffix(250_000))
+                : "Diagnostic logging was disabled during the previous session."
             let report = """
             SteamVault unexpected-termination report
             Detected: \(timestamp)
@@ -27,6 +30,9 @@ enum SVCrashLog {
             The previous app process ended without its normal termination callback.
             iOS does not expose the full system crash report to the app. This report
             records the unexpected termination detection and app diagnostic log context.
+
+            Previous SteamVault diagnostics (last 250 KB):
+            \(previousDiagnostics)
             """
             // Replacing this file is intentional only when another abnormal
             // termination is detected. A normal launch never removes it.
