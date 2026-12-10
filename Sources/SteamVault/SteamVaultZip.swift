@@ -125,7 +125,26 @@ enum SteamVaultZip {
                 if !isDirectory {
                     // Calculate source CRC while copying, avoiding a separate
                     // full read of every source file before it is archived.
-                    let copied = try copyFile(url, to: output)
+                    var lastProgressBytes: UInt64 = 0
+                    var lastCheckpointBytes: UInt64 = 0
+                    let copied = try copyFile(url, to: output) { fileBytes in
+                        let overallBytes = processedBytes + Int64(fileBytes)
+                        if fileBytes - lastProgressBytes >= 16 * 1024 * 1024 {
+                            lastProgressBytes = fileBytes
+                            progress(SteamVaultZipProgress(phase: "Creating & verifying ZIP",
+                                completed: overallBytes, total: max(totalBytes, 1),
+                                completedFiles: verifiedFiles, totalFiles: expectedFiles,
+                                currentFile: relative))
+                        }
+                        if fileBytes - lastCheckpointBytes >= 64 * 1024 * 1024 {
+                            lastCheckpointBytes = fileBytes
+                            SVCrashLog.updateExport(currentFile: relative,
+                                completedBytes: overallBytes, completedFiles: verifiedFiles)
+                            SteamLog.event(code: "ZIP-PROGRESS", message: "Large file export checkpoint",
+                                details: "file=\\(relative), file_bytes=\\(fileBytes), total_bytes=\\(overallBytes)")
+                            SteamLog.flush()
+                        }
+                    }
                     size = copied.size
                     crc = copied.crc
                     sha256 = copied.sha256
@@ -148,6 +167,11 @@ enum SteamVaultZip {
 
                     processedBytes += Int64(size)
                     verifiedFiles += 1
+                    SVCrashLog.updateExport(currentFile: relative,
+                        completedBytes: processedBytes, completedFiles: verifiedFiles)
+                    SteamLog.event(code: "ZIP-FILE", message: "ZIP file completed and verified",
+                        details: "file=\\(relative), bytes=\\(size), completed=\\(verifiedFiles)/\\(expectedFiles)")
+                    SteamLog.flush()
                     progress(SteamVaultZipProgress(phase: "Creating & verifying ZIP",
                                                    completed: processedBytes, total: max(totalBytes, 1),
                                                    completedFiles: verifiedFiles, totalFiles: expectedFiles,
@@ -263,7 +287,8 @@ enum SteamVaultZip {
         return (crc ^ 0xFFFFFFFF, digest)
     }
 
-    private static func copyFile(_ url: URL, to output: FileHandle) throws -> (size: UInt64, crc: UInt32, sha256: String) {
+    private static func copyFile(_ url: URL, to output: FileHandle,
+                                 onChunk: (UInt64) -> Void) throws -> (size: UInt64, crc: UInt32, sha256: String) {
         let input: FileHandle
         do { input = try FileHandle(forReadingFrom: url) }
         catch { throw SteamVaultZipError.unreadableFile(url.lastPathComponent) }
@@ -278,6 +303,7 @@ enum SteamVaultZip {
             total += UInt64(data.count)
             crc = updateCRC(crc, with: data)
             hasher.update(data: data)
+            onChunk(total)
         }
         let digest = hasher.finalize().map { String(format: "%02x", $0) }.joined()
         return (total, crc ^ 0xFFFFFFFF, digest)
@@ -389,11 +415,21 @@ enum SteamVaultZip {
         return data
     }
 
+    private static let crcTable: [UInt32] = (0..<256).map { index in
+        var value = UInt32(index)
+        for _ in 0..<8 {
+            value = (value & 1) == 1 ? (value >> 1) ^ 0xEDB88320 : value >> 1
+        }
+        return value
+    }
+
+    /// Table-driven CRC32 avoids eight bit-iterations for every byte. Large
+    /// BA2 files otherwise spend excessive CPU time in the export hot path.
     private static func updateCRC(_ crc: UInt32, with data: Data) -> UInt32 {
         var value = crc
         for byte in data {
-            value ^= UInt32(byte)
-            for _ in 0..<8 { value = (value & 1) == 1 ? (value >> 1) ^ 0xEDB88320 : value >> 1 }
+            let index = Int((value ^ UInt32(byte)) & 0xFF)
+            value = crcTable[index] ^ (value >> 8)
         }
         return value
     }
