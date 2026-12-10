@@ -125,6 +125,35 @@ final class DepotDownloader {
                 finalFiles[normalized] = (relative, file)
             }
         }
+        // Include Steamworks Common Redistributables (shared-install depots).
+        // SteamVault installs these under steamapps/common/<owner installDir>,
+        // alongside the game's own folder, so keep that owner folder in the
+        // archive-relative key to avoid collisions with game files.
+        for depot in app.redistDepots() {
+            try Task.checkCancellation()
+            guard let gid = depot.manifestID(app.branch),
+                  let ownerID = depot.fromApp,
+                  let owner = app.sharedOwners[ownerID] else { continue }
+            let ownerFolder = SteamInstallFiles.safeFolderName(owner.installDir)
+            guard !ownerFolder.isEmpty else { continue }
+            let key: Data
+            do {
+                key = try await depotKey(depotID: depot.depotID, appID: ownerID)
+            } catch {
+                key = try await depotKey(depotID: depot.depotID, appID: app.appID)
+            }
+            let manifest = try await fetchManifest(depotID: depot.depotID, appID: ownerID,
+                manifestGID: gid, key: key, hosts: hosts,
+                branch: depot.hasOwnManifest(app.branch) ? app.branch : nil)
+            checkedDepots.append("\(depot.depotID):\(gid) (shared by \(ownerID))")
+            var sharedFolded: [String: String] = [:]
+            for file in manifest.files where !file.isDirectory && file.flags & 0x200 == 0 {
+                guard let relative = SteamInstallFiles.safeRelativePath(file.filename, folded: &sharedFolded) else { continue }
+                let normalized = (ownerFolder + "/" + relative).replacingOccurrences(of: "\\", with: "/").lowercased()
+                expected.insert(normalized)
+                finalFiles[normalized] = (ownerFolder + "/" + relative, file)
+            }
+        }
         guard !checkedDepots.isEmpty else { throw SteamError.manifestFetchFailed("Steam returned no usable depot manifests for this game.") }
 
         // Ignore one common wrapper folder added by ZIP export. Paths beneath it remain intact.
