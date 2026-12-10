@@ -642,6 +642,7 @@ private struct SettingsScreen: View {
                 Picker("Appearance", selection: $theme) {
                     ForEach(VaultTheme.allCases) { option in Text(option.rawValue).tag(option.rawValue) }
                 }
+                .pickerStyle(.segmented)
                 Text("Choose Light, Dark, or follow your iPhone's system appearance.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
@@ -649,6 +650,7 @@ private struct SettingsScreen: View {
                 Picker("Visual Theme", selection: $visualTheme) {
                     ForEach(VaultVisualTheme.allCases) { option in Text(option.rawValue).tag(option.rawValue) }
                 }
+                .pickerStyle(.menu)
                 Text("Choose Steam, Xbox, or the animated PlayStation 3 Amethyst style. Each theme adapts to Light, Dark, or System appearance.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
