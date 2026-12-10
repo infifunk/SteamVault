@@ -106,6 +106,28 @@ enum SteamSignIn {
     }
 }
 
+/// Requests finite background execution time. iOS determines the actual duration.
+@MainActor
+enum SteamLoginBackgroundTask {
+    private static var identifier: UIBackgroundTaskIdentifier = .invalid
+    static var isEnabled: Bool { UserDefaults.standard.bool(forKey: "steamvault.login.keepActive") }
+    static func beginIfEnabled() {
+        guard isEnabled, identifier == .invalid else { return }
+        identifier = UIApplication.shared.beginBackgroundTask(withName: "SteamVault Steam Login") {
+            Task { @MainActor in
+                SteamLog.event(code: "AUTH-006", severity: .warning, message: "iOS background execution time expired during Steam login")
+                end()
+            }
+        }
+        if identifier != .invalid { SteamLog.event(code: "AUTH-005", message: "Requested iOS background execution time for Steam login") }
+    }
+    static func end() {
+        guard identifier != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(identifier)
+        identifier = .invalid
+    }
+}
+
 /// State of the sign-in sheet: password + Steam Guard (code or in-app
 /// approval, offered together when Steam allows both) or a QR code.
 @MainActor
@@ -134,6 +156,8 @@ final class SteamSignInModel: ObservableObject {
     func beginQR() {
         cancelSignIn()
         signInBusy = true; signInError = nil
+        SteamLoginBackgroundTask.beginIfEnabled()
+        SteamLog.event(code: "AUTH-002", message: "QR sign-in started")
         qr.onNewChallenge = { [weak self] image, url in
             self?.qrImage = image; self?.qrLink = URL(string: url)
         }
@@ -157,6 +181,8 @@ final class SteamSignInModel: ObservableObject {
         let name = account.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, !password.isEmpty else { return }
         signInBusy = true; signInError = nil
+        SteamLoginBackgroundTask.beginIfEnabled()
+        SteamLog.event(code: "AUTH-003", message: "Password sign-in started")
         signInTask = Task { @MainActor in
             do {
                 let prompt = try await credentials.begin(username: name, password: password)
@@ -183,6 +209,7 @@ final class SteamSignInModel: ObservableObject {
 
     func cancelSignIn() {
         signInTask?.cancel(); signInTask = nil
+        SteamLoginBackgroundTask.end()
         qr.cancel(); qr.onNewChallenge = nil
         qrImage = nil; qrLink = nil; guardPrompt = nil; signInBusy = false
     }
@@ -194,22 +221,24 @@ final class SteamSignInModel: ObservableObject {
     }
 
     private func failSignIn(_ error: Error, method: String) {
+        SteamLoginBackgroundTask.end()
         signInError = SteamSignIn.message(error)
         signInBusy = false; guardPrompt = nil; qrImage = nil; qrLink = nil
-        SteamLog.event("[steam-signin] sign-in failed method=\(method) reason=\(SteamSignIn.reason(error))")
+        SteamLog.event(code: "AUTH-001", severity: .error, message: "Steam sign-in failed (\(method))", details: SteamSignIn.reason(error))
     }
 
     private func finishSignIn(account: String, refresh: String, access: String, method: String) {
         // This runs inside the sign-in task: clear its state without cancelling it.
         signInTask = nil; qr.onNewChallenge = nil
+        SteamLoginBackgroundTask.end()
         qrImage = nil; qrLink = nil; guardPrompt = nil; signInBusy = false
         guard SteamSignIn.store(accountName: account, refreshToken: refresh, accessToken: access) else {
             signInError = "Steam accepted the sign-in, but Madeira could not save it in this device's Keychain. Check the app's signing and try again."
-            SteamLog.event("[steam-signin] sign-in keychain-store failed method=\(method)")
+            SteamLog.event(code: "AUTH-004", severity: .error, message: "Steam sign-in succeeded but Keychain storage failed (\(method))")
             return
         }
         signInError = nil
         self.refresh()
-        SteamLog.event("[steam-signin] signed in method=\(method)")
+        SteamLog.event(code: "AUTH-000", message: "Steam sign-in completed (\(method))")
     }
 }
