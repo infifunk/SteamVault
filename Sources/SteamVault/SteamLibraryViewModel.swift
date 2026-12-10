@@ -351,6 +351,8 @@ final class SteamLibraryViewModel: ObservableObject {
     }
 
     @Published private(set) var archiveVerificationReport: SteamArchiveVerificationReport?
+    @Published private(set) var localArchiveVerificationReport: LocalArchiveVerificationReport?
+    @Published private(set) var localArchiveVerificationError: String?
     @Published private(set) var archiveVerificationError: String?
     @Published private(set) var isArchiveVerifying = false
 
@@ -362,21 +364,26 @@ final class SteamLibraryViewModel: ObservableObject {
         isArchiveVerifying = true
         archiveVerificationReport = nil
         archiveVerificationError = nil
+        localArchiveVerificationReport = nil
+        localArchiveVerificationError = nil
         let accessed = url.startAccessingSecurityScopedResource()
         defer {
             if accessed { url.stopAccessingSecurityScopedResource() }
             isArchiveVerifying = false
         }
+
         do {
-            let entries = try await Task.detached(priority:.userInitiated) {
-                try SteamArchiveReader.entries(in:url)
+            let entries = try await Task.detached(priority: .userInitiated) {
+                try SteamArchiveReader.entries(in: url)
             }.value
-            guard !entries.isEmpty else { throw SteamArchiveValidationError.malformed("archive contains no files") }
+            guard !entries.isEmpty else {
+                throw SteamArchiveValidationError.malformed("archive contains no files")
+            }
             let candidates = libraryApps.filter { app in
                 let idSuffix = "[\(app.appID)]"
                 let install = SteamInstallFiles.safeFolderName(app.installDir.isEmpty ? app.name : app.installDir)
                 return entries.contains { entry in
-                    let first = entry.path.split(separator:"/").first.map(String.init) ?? ""
+                    let first = entry.path.split(separator: "/").first.map(String.init) ?? ""
                     return first.hasSuffix(idSuffix) || first.caseInsensitiveCompare(install) == .orderedSame
                 }
             }
@@ -384,22 +391,49 @@ final class SteamLibraryViewModel: ObservableObject {
                 if candidates.count > 1 {
                     throw SteamArchiveValidationError.malformed("More than one Steam game matched this archive. Export one game per ZIP.")
                 }
-                throw SteamArchiveValidationError.malformed("Could not identify this ZIP as a game in your signed-in Steam library. Use a SteamVault game export that retains its game folder name.")
+                throw SteamArchiveValidationError.malformed("Could not identify this ZIP as a game in your signed-in Steam library. Keep the game's folder name in the ZIP.")
             }
-            let fetcher = try await connectedFetcher()
-            guard let app = try await fetcher.fetchInstallInfo(appID:detected.appID) else {
-                throw SteamError.depotNotFound(detected.appID)
+
+            // Local comparison is independent of Steam sign-in and depot availability.
+            guard let installedRoot = gameRootURL(appID: detected.appID),
+                  FileManager.default.fileExists(atPath: installedRoot.path) else {
+                localArchiveVerificationError = "This game is not installed in SteamVault Storage. Download it before using local comparison."
+                throw SteamArchiveValidationError.malformed(localArchiveVerificationError ?? "Installed game not found.")
             }
-            let owned = try await fetcher.ownedDepotIDs()
-            let engine = DepotDownloader(session:session!)
-            let report = try await engine.verifyArchive(app, archive:url, entries:entries, ownedDepots:owned)
-            archiveVerificationReport = report
-            SteamLog.event(code:"ZIP-VERIFY", message:"Steam archive verification completed",
-                details:"appID=\(report.appID); matched=\(report.matched); missing=\(report.missing); corrupted=\(report.corrupted); unexpected=\(report.unexpected)")
+            let localReport = try await Task.detached(priority: .userInitiated) {
+                try LocalArchiveValidator.verify(archive: url, entries: entries,
+                    installedRoot: installedRoot, appID: detected.appID, gameName: detected.name)
+            }.value
+            localArchiveVerificationReport = localReport
+            SteamLog.event(code: "ZIP-LOCAL", message: "Installed-file archive comparison completed",
+                details: "appID=\(localReport.appID); matched=\(localReport.matched); missing=\(localReport.missing); corrupted=\(localReport.corrupted); unexpected=\(localReport.unexpected)")
+
+            // Steam manifest verification remains a separate, independent result.
+            do {
+                let fetcher = try await connectedFetcher()
+                guard let app = try await fetcher.fetchInstallInfo(appID: detected.appID) else {
+                    throw SteamError.depotNotFound(detected.appID)
+                }
+                let owned = try await fetcher.ownedDepotIDs()
+                let engine = DepotDownloader(session: session!)
+                let report = try await engine.verifyArchive(app, archive: url, entries: entries, ownedDepots: owned)
+                archiveVerificationReport = report
+                SteamLog.event(code: "ZIP-VERIFY", message: "Steam archive verification completed",
+                    details: "appID=\(report.appID); matched=\(report.matched); missing=\(report.missing); corrupted=\(report.corrupted); unexpected=\(report.unexpected)")
+            } catch {
+                archiveVerificationError = error.localizedDescription
+                SteamLog.event(code: "ZIP-VERIFY", severity: .error, message: "Steam archive verification incomplete",
+                    details: "reason=\(error.localizedDescription)")
+            }
         } catch {
-            archiveVerificationError = error.localizedDescription
-            SteamLog.event(code:"ZIP-VERIFY", severity:.error, message:"Steam archive verification incomplete",
-                details:"reason=\(error.localizedDescription)")
+            if localArchiveVerificationReport == nil {
+                localArchiveVerificationError = localArchiveVerificationError ?? error.localizedDescription
+            }
+            if archiveVerificationError == nil {
+                archiveVerificationError = error.localizedDescription
+            }
+            SteamLog.event(code: "ZIP-VERIFY", severity: .error, message: "Archive validation incomplete",
+                details: "reason=\(error.localizedDescription)")
         }
     }
 
