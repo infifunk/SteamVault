@@ -63,13 +63,18 @@ enum SteamVaultZip {
                 let input: FileHandle
                 do { input = try FileHandle(forReadingFrom: url) }
                 catch { throw SteamVaultZipError.unreadableFile(url.lastPathComponent) }
-                defer { try? input.close() }
-                while true {
-                    let chunk = try input.read(upToCount: 1_048_576) ?? Data()
-                    if chunk.isEmpty { break }
-                    try output.write(contentsOf: chunk)
-                    offset += UInt64(chunk.count)
-                    guard offset <= UInt64(UInt32.max) else { throw SteamVaultZipError.archiveTooLarge }
+                do {
+                    while true {
+                        let chunk = try input.read(upToCount: 1_048_576) ?? Data()
+                        if chunk.isEmpty { break }
+                        try output.write(contentsOf: chunk)
+                        offset += UInt64(chunk.count)
+                        guard offset <= UInt64(UInt32.max) else { throw SteamVaultZipError.archiveTooLarge }
+                    }
+                    try input.close()
+                } catch {
+                    try? input.close()
+                    throw error
                 }
             }
             entries.append(Entry(name: name, crc: crc, size: size, offset: localOffset, isDirectory: isDirectory))
