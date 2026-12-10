@@ -158,13 +158,6 @@ final class DepotDownloader {
                 archiveFiles.insert(rel)
             }
         }
-        // SteamVault ZIP exports have one enclosing install-folder directory.
-        if let first = archiveFiles.first, first.contains("/") {
-            let prefix = first.split(separator: "/").first.map(String.init) ?? ""
-            if !prefix.isEmpty, archiveFiles.allSatisfy({ $0.hasPrefix(prefix + "/") }) {
-                archiveFiles = Set(archiveFiles.map { String($0.dropFirst(prefix.count + 1)) })
-            }
-        }
         let unexpectedNames = archiveFiles.subtracting(expected).sorted()
         return SteamArchiveVerificationReport(appID: app.appID, gameName: app.name,
             matched: matched, missing: missing, corrupted: corrupted,
