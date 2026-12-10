@@ -65,14 +65,14 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$APP_PATH" "$RUNNER_TEMP/ipa/Payload/SteamVault.app"
           cd "$RUNNER_TEMP/ipa"
-          /usr/bin/zip -qry "$GITHUB_WORKSPACE/SteamVault-0.2.0.ipa" Payload
-          test -s "$GITHUB_WORKSPACE/SteamVault-0.2.0.ipa"
+          /usr/bin/zip -qry "$GITHUB_WORKSPACE/SteamVault-0.2.7.ipa" Payload
+          test -s "$GITHUB_WORKSPACE/SteamVault-0.2.7.ipa"
 
       - name: Upload SteamVault IPA
         uses: actions/upload-artifact@v4
         with:
           name: SteamVault
-          path: SteamVault-0.2.0.ipa
+          path: SteamVault-0.2.7.ipa
           if-no-files-found: error
           retention-days: 1
 
