@@ -1,5 +1,12 @@
 import Foundation
 
+struct SteamVaultZipProgress: Sendable {
+    let phase: String
+    let completed: Int64
+    let total: Int64
+    var fraction: Double { total > 0 ? min(1, Double(completed) / Double(total)) : 0 }
+}
+
 enum SteamVaultZipError: LocalizedError {
     case archiveTooLarge
     case unreadableFile(String)
@@ -29,7 +36,8 @@ enum SteamVaultZip {
         let isDirectory: Bool
     }
 
-    static func create(from folder: URL, to destination: URL) throws {
+    static func create(from folder: URL, to destination: URL,
+                        progress: @Sendable (SteamVaultZipProgress) -> Void = { _ in }) throws {
         let fm = FileManager.default
         let root = folder.standardizedFileURL
         guard let enumerator = fm.enumerator(at: root,
@@ -38,7 +46,18 @@ enum SteamVaultZip {
             throw SteamVaultZipError.unreadableFile(root.lastPathComponent)
         }
 
-        let urls = (enumerator.allObjects as? [URL] ?? []).sorted { $0.path < $1.path }
+        var totalBytes: Int64 = 0
+        progress(SteamVaultZipProgress(phase: "Scanning files", completed: 0, total: 1))
+        while let url = enumerator.nextObject() as? URL {
+            let values = try url.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
+            if values.isDirectory != true { totalBytes += Int64(values.fileSize ?? 0) }
+        }
+        progress(SteamVaultZipProgress(phase: "Preparing archive", completed: 0, total: max(totalBytes, 1)))
+        guard let writerEnumerator = fm.enumerator(at: root,
+            includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey],
+            options: [.skipsHiddenFiles]) else {
+            throw SteamVaultZipError.unreadableFile(root.lastPathComponent)
+        }
         try? fm.removeItem(at: destination)
         guard fm.createFile(atPath: destination.path, contents: Data()) else {
             throw SteamVaultZipError.unreadableFile(destination.lastPathComponent)
@@ -50,7 +69,8 @@ enum SteamVaultZip {
             var entries: [Entry] = []
             var offset: UInt64 = 0
 
-            for url in urls {
+            var processedBytes: Int64 = 0
+            while let url = writerEnumerator.nextObject() as? URL {
                 let values = try url.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
                 let isDirectory = values.isDirectory == true
                 let relative = String(url.standardizedFileURL.path.dropFirst(root.path.count))
@@ -91,6 +111,9 @@ enum SteamVaultZip {
                 if !isDirectory {
                     try copyFile(url, to: output)
                     offset += size
+                    processedBytes += Int64(size)
+                    progress(SteamVaultZipProgress(phase: "Creating ZIP", completed: processedBytes,
+                                                   total: max(totalBytes, 1)))
                 }
 
                 entries.append(Entry(name: name, source: isDirectory ? nil : url,
@@ -144,9 +167,12 @@ enum SteamVaultZip {
             try output.synchronize()
             try output.close()
 
+            progress(SteamVaultZipProgress(phase: "Verifying ZIP", completed: 0, total: max(totalBytes, 1)))
             try verify(entries: entries, archive: destination,
                        centralOffset: centralOffset, centralSize: centralSize,
-                       zip64EndOffset: zip64EndOffset)
+                       zip64EndOffset: zip64EndOffset, totalBytes: totalBytes, progress: progress)
+            progress(SteamVaultZipProgress(phase: "Verified", completed: max(totalBytes, 1),
+                                           total: max(totalBytes, 1)))
         } catch {
             try? fm.removeItem(at: destination)
             throw error
@@ -182,11 +208,13 @@ enum SteamVaultZip {
     }
 
     private static func verify(entries: [Entry], archive: URL,
-        centralOffset: UInt64, centralSize: UInt64, zip64EndOffset: UInt64) throws {
+        centralOffset: UInt64, centralSize: UInt64, zip64EndOffset: UInt64,
+        totalBytes: Int64, progress: @Sendable (SteamVaultZipProgress) -> Void) throws {
         let archiveHandle = try FileHandle(forReadingFrom: archive)
         defer { try? archiveHandle.close() }
 
         try archiveHandle.seek(toOffset: centralOffset)
+        var verifiedBytes: Int64 = 0
         for entry in entries {
             let fixed = try readExact(archiveHandle, count: 46)
             guard fixed.u32(at: 0) == 0x02014b50,
@@ -234,6 +262,9 @@ enum SteamVaultZip {
                 try verifyBytes(source: source, archive: archiveHandle,
                                 archiveOffset: entry.dataOffset, size: entry.size,
                                 name: String(data: entry.name, encoding: .utf8) ?? source.lastPathComponent)
+                verifiedBytes += Int64(entry.size)
+                progress(SteamVaultZipProgress(phase: "Verifying ZIP", completed: verifiedBytes,
+                                               total: max(totalBytes, 1)))
             }
             try archiveHandle.seek(toOffset: centralCursor)
         }
