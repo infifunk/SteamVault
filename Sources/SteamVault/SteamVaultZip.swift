@@ -72,6 +72,7 @@ enum SteamVaultZip {
             SteamLog.event(code: "ZIP-003", message: "Game export ZIP creation started", details: "total_bytes=\(totalBytes)")
 
             var processedBytes: Int64 = 0
+            var verifiedFiles = 0
             while let url = writerEnumerator.nextObject() as? URL {
                 let values = try url.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
                 let isDirectory = values.isDirectory == true
@@ -114,9 +115,9 @@ enum SteamVaultZip {
                     try copyFile(url, to: output)
                     offset += size
 
-                    // Validate this entry immediately instead of rereading the
-                    // complete archive after all files have been written.
-                    try output.synchronize()
+                    // Read the just-written entry back through the same file
+                    // handle. A disk sync is not needed for same-handle readback
+                    // and would force a storage flush for every file.
                     let archivedCRC = try checksum(handle: output, offset: dataOffset, size: size)
                     guard archivedCRC == crc else {
                         throw SteamVaultZipError.verificationFailed(url.lastPathComponent)
@@ -124,11 +125,12 @@ enum SteamVaultZip {
                     try output.seek(toOffset: offset)
 
                     processedBytes += Int64(size)
+                    verifiedFiles += 1
                     progress(SteamVaultZipProgress(phase: "Verifying files", completed: processedBytes,
                                                    total: max(totalBytes, 1)))
-                    if entries.count % 100 == 0 {
+                    if verifiedFiles % 100 == 0 {
                         SteamLog.event(code: "ZIP-VERIFY", message: "Individual ZIP file checksums verified",
-                                       details: "entries=\(entries.count + 1), verified_bytes=\(processedBytes)")
+                                       details: "entries=\(verifiedFiles), verified_bytes=\(processedBytes), last_file=\(url.lastPathComponent)")
                     }
                 }
 
