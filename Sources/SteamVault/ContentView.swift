@@ -427,6 +427,10 @@ private struct DownloadProgressCard: View {
             }
             ProgressView(value: progress.fraction)
                 .tint(.blue)
+            if !progress.currentFile.isEmpty && !library.isDownloadPaused && !library.isDownloadCompleted {
+                Text("Current file: \(progress.currentFile)")
+                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            }
             HStack {
                 Text(library.isDownloadCompleted ? "Completed" : (library.isDownloadPaused ? "Paused · ready to resume" : phaseText))
                 Spacer()
