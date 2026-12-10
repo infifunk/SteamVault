@@ -143,6 +143,10 @@ enum SteamVaultZip {
             SteamLog.event(code: "ZIP-003", message: resumeState == nil
                 ? "Game export ZIP creation started" : "Game export ZIP resumed",
                 details: "total_bytes=\(totalBytes), completed_bytes=\(processedBytes)")
+            progress(SteamVaultZipProgress(
+                phase: resumeState == nil ? "Creating & verifying ZIP" : "Resuming ZIP export",
+                completed: processedBytes, total: max(totalBytes, 1),
+                completedFiles: verifiedFiles, totalFiles: expectedFiles, currentFile: ""))
             while let url = writerEnumerator.nextObject() as? URL {
                 let values = try url.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
                 let isDirectory = values.isDirectory == true
@@ -330,6 +334,7 @@ enum SteamVaultZip {
             }
             try report.joined(separator: "\n").write(to: reportURL, atomically: true, encoding: .utf8)
             try? fm.removeItem(at: journalURL)
+            SVCrashLog.finishExport()
             progress(SteamVaultZipProgress(phase: "Verified", completed: max(totalBytes, 1),
                                            total: max(totalBytes, 1), completedFiles: verifiedFiles,
                                            totalFiles: expectedFiles, currentFile: ""))
