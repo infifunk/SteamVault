@@ -1,5 +1,6 @@
 import Foundation
 import CryptoKit
+import Darwin
 
 struct SteamVaultZipProgress: Sendable {
     let phase: String
@@ -16,6 +17,7 @@ enum SteamVaultZipError: LocalizedError {
     case insufficientStorage
     case unreadableFile(String)
     case verificationFailed(String)
+    case memoryLimitExceeded(UInt64)
 
     var errorDescription: String? {
         switch self {
@@ -23,6 +25,7 @@ enum SteamVaultZipError: LocalizedError {
         case .insufficientStorage: return "Not enough free storage to safely create this ZIP. Free up space and try again."
         case .unreadableFile(let name): return "Couldn't read \(name) while creating the ZIP."
         case .verificationFailed(let name): return "ZIP verification failed for \(name). The archive will not be exported."
+        case .memoryLimitExceeded(let bytes): return "Export paused because SteamVault reached its 3.5 GiB memory safety limit (\(bytes / 1_048_576) MiB). Retry after closing other apps."
         }
     }
 }
@@ -30,7 +33,11 @@ enum SteamVaultZipError: LocalizedError {
 /// Creates an uncompressed ZIP64 archive and validates each file's archived
 /// CRC immediately after that file is written.
 enum SteamVaultZip {
-    private static let chunkSize = 1_048_576
+    // Keep transient ZIP buffers small. The exporter is disk-backed and must not
+    // scale its resident memory with the size of the game folder.
+    private static let chunkSize = 256 * 1024
+    private static let memorySafetyLimit: UInt64 = 3_758_096_384 // 3.5 GiB process RSS
+    private static let memoryLogInterval: UInt64 = 64 * 1024 * 1024
 
     private struct Entry: Codable {
         let name: Data
@@ -201,12 +208,20 @@ enum SteamVaultZip {
                                 completedFiles: verifiedFiles, totalFiles: expectedFiles,
                                 currentFile: relative))
                         }
-                        if fileBytes - lastCheckpointBytes >= 64 * 1024 * 1024 {
+                        if fileBytes - lastCheckpointBytes >= memoryLogInterval {
                             lastCheckpointBytes = fileBytes
+                            let resident = residentMemoryBytes()
+                            if let resident, resident >= memorySafetyLimit {
+                                SteamLog.event(code: "ZIP-MEMORY-LIMIT", severity: .error,
+                                    message: "ZIP export paused at memory safety limit",
+                                    details: "resident_bytes=\(resident), file=\(relative), file_bytes=\(fileBytes)")
+                                SteamLog.flush()
+                                throw SteamVaultZipError.memoryLimitExceeded(resident)
+                            }
                             SVCrashLog.updateExport(currentFile: relative,
                                 completedBytes: overallBytes, completedFiles: verifiedFiles)
                             SteamLog.event(code: "ZIP-PROGRESS", message: "Large file export checkpoint",
-                                details: "file=\(relative), file_bytes=\(fileBytes), total_bytes=\(overallBytes)")
+                                details: "file=\(relative), file_bytes=\(fileBytes), total_bytes=\(overallBytes), resident_bytes=\(resident ?? 0), chunk_bytes=\(chunkSize)")
                             SteamLog.flush()
                         }
                     }
@@ -416,7 +431,7 @@ enum SteamVaultZip {
     }
 
     private static func copyFile(_ url: URL, to output: FileHandle,
-                                 onChunk: (UInt64) -> Void) throws -> (size: UInt64, crc: UInt32, sha256: String) {
+                                 onChunk: (UInt64) throws -> Void) throws -> (size: UInt64, crc: UInt32, sha256: String) {
         let input: FileHandle
         do { input = try FileHandle(forReadingFrom: url) }
         catch { throw SteamVaultZipError.unreadableFile(url.lastPathComponent) }
@@ -425,16 +440,37 @@ enum SteamVaultZip {
         var crc: UInt32 = 0xFFFFFFFF
         var hasher = SHA256()
         while true {
-            let data = try input.read(upToCount: chunkSize) ?? Data()
-            if data.isEmpty { break }
-            try output.write(contentsOf: data)
-            total += UInt64(data.count)
-            crc = updateCRC(crc, with: data)
-            hasher.update(data: data)
-            onChunk(total)
+            // Scope each Foundation Data allocation to one autorelease pool.
+            // Only one 256 KiB chunk is alive in the copy loop at a time.
+            let bytesRead = try autoreleasepool { () throws -> Int in
+                let data = try input.read(upToCount: chunkSize) ?? Data()
+                guard !data.isEmpty else { return 0 }
+                try output.write(contentsOf: data)
+                total += UInt64(data.count)
+                crc = updateCRC(crc, with: data)
+                hasher.update(data: data)
+                return data.count
+            }
+            if bytesRead == 0 { break }
+            try onChunk(total)
         }
         let digest = hasher.finalize().map { String(format: "%02x", $0) }.joined()
         return (total, crc ^ 0xFFFFFFFF, digest)
+    }
+
+    /// Resident memory for the current app process, used to stop an export
+    /// before it approaches the configured process safety ceiling.
+    private static func residentMemoryBytes() -> UInt64? {
+        var info = mach_task_basic_info()
+        var count = mach_msg_type_number_t(MemoryLayout<mach_task_basic_info>.size) /
+            mach_msg_type_number_t(MemoryLayout<natural_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(MACH_TASK_BASIC_INFO), $0, &count)
+            }
+        }
+        guard result == KERN_SUCCESS else { return nil }
+        return UInt64(info.resident_size)
     }
 
     private static func verify(entries: [Entry], archive: URL,
