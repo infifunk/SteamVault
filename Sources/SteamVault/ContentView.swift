@@ -895,25 +895,55 @@ private struct FileBrowserFileDetailScreen: View {
 private struct DiagnosticsLogScreen: View {
     @State private var contents = SteamLog.readLogs()
     @State private var showingClearConfirmation = false
+
     var body: some View {
         List {
             Section {
-                Text("AUTH = login, NET = connectivity, DL = downloads, SYS = app diagnostics. Original technical reason codes are retained where available.")
+                Text("Diagnostics records sign-in, connectivity, downloads, and app events while logging is enabled. Passwords and authentication tokens are not written to these logs.")
                     .font(.footnote).foregroundStyle(.secondary)
-                HStack {
-                    Button { contents = SteamLog.readLogs() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
-                    Spacer()
-                    if let url = SteamLog.exportURL() { ShareLink(item: url) { Label("Export", systemImage: "square.and.arrow.up") } }
+                Button { contents = SteamLog.readLogs() } label: {
+                    Label("Refresh App Log", systemImage: "arrow.clockwise")
                 }
             }
-            Section("Log Output") { Text(contents).font(.system(.caption, design: .monospaced)).textSelection(.enabled) }
-            Section { Button("Clear Diagnostic Logs", role: .destructive) { showingClearConfirmation = true } }
+            Section("Export Logs") {
+                exportRow("Steam Login", fileName: "SteamLogin-log.txt", icon: "person.badge.key")
+                exportRow("Game Downloads", fileName: "GameDownload-log.txt", icon: "arrow.down.circle")
+                exportRow("SteamVault App", fileName: "SteamVault-log.txt", icon: "app")
+            }
+            Section("SteamVault App Log") {
+                Text(contents)
+                    .font(.system(.caption, design: .monospaced))
+                    .textSelection(.enabled)
+            }
+            Section {
+                Button("Clear All Diagnostic Logs", role: .destructive) {
+                    showingClearConfirmation = true
+                }
+            }
         }
         .scrollContentBackground(.hidden).background(SteamVaultBackdrop())
         .navigationTitle("Diagnostics").navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("Clear all diagnostic logs?", isPresented: $showingClearConfirmation, titleVisibility: .visible) {
-            Button("Clear Logs", role: .destructive) { SteamLog.clear(); contents = SteamLog.readLogs() }
+            Button("Clear Logs", role: .destructive) {
+                SteamLog.clear()
+                contents = SteamLog.readLogs()
+            }
         }
         .onAppear { contents = SteamLog.readLogs() }
+    }
+
+    @ViewBuilder
+    private func exportRow(_ title: String, fileName: String, icon: String) -> some View {
+        HStack {
+            Label(title, systemImage: icon)
+            Spacer()
+            if let url = SteamLog.exportURL(for: fileName) {
+                ShareLink(item: url) {
+                    Label("Export", systemImage: "square.and.arrow.up")
+                }
+            } else {
+                Text("Enable logging").font(.footnote).foregroundStyle(.secondary)
+            }
+        }
     }
 }
