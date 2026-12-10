@@ -4,7 +4,7 @@ import UIKit
 // Version Identifier
 private let steamVaultDisplayVersion = "0.1.1"
 
-private enum VaultTab: Hashable { case library, downloads, settings }
+private enum VaultTab: Hashable { case library, zipValidator, storage, settings }
 private enum VaultTheme: String, CaseIterable, Identifiable {
     case system = "System", light = "Light", dark = "Dark"
     var id: String { rawValue }
@@ -49,9 +49,13 @@ struct ContentView: View {
             .tabItem { Label("Library", systemImage: "square.grid.2x2.fill") }
             .tag(VaultTab.library)
 
-            NavigationStack { DownloadsScreen(library: library).navigationTitle("Downloads") }
-                .tabItem { Label("Downloads", systemImage: "arrow.down.circle") }
-                .tag(VaultTab.downloads)
+            NavigationStack { ZIPValidatorScreen().navigationTitle("ZIP Validator") }
+                .tabItem { Label("ZIP Validator", systemImage: "checkmark.seal") }
+                .tag(VaultTab.zipValidator)
+
+            NavigationStack { InternalStorageScreen(library: library).navigationTitle("Storage") }
+                .tabItem { Label("Storage", systemImage: "internaldrive") }
+                .tag(VaultTab.storage)
 
             NavigationStack { SettingsScreen(library: library, theme: $theme).navigationTitle("Settings") }
                 .tabItem { Label("Settings", systemImage: "gearshape") }
@@ -552,15 +556,6 @@ private struct SettingsScreen: View {
                 Toggle("Enable diagnostic logging", isOn: Binding(get: { SteamLog.isEnabled }, set: { SteamLog.setEnabled($0) }))
                 Text("Off by default. Records Steam login, network, download and verification events locally. Credentials and tokens are never logged.")
                     .font(.footnote).foregroundStyle(.secondary)
-                NavigationLink { DiagnosticsLogScreen() } label: { Label("View Diagnostic Logs", systemImage: "doc.text.magnifyingglass") }
-                    .disabled(!SteamLog.isEnabled)
-            }
-            Section("Storage") {
-                NavigationLink {
-                    InternalStorageScreen(library: library)
-                } label: {
-                    Label("Internal Storage", systemImage: "internaldrive")
-                }
             }
             Section("Credits") {
                 LabeledContent("SteamVault", value: "Created by infifunk")
@@ -624,6 +619,16 @@ private struct InternalStorageScreen: View {
                 LabeledContent("Cache Data", value: ByteCountFormatter.string(fromByteCount: cacheBytes, countStyle: .file))
                 LabeledContent("Other App Data", value: ByteCountFormatter.string(fromByteCount: max(0, usedBytes - gameBytes - cacheBytes), countStyle: .file))
             }
+            Section("Logs") {
+                NavigationLink { DiagnosticsLogScreen() } label: {
+                    Label("View Diagnostic Logs", systemImage: "doc.text.magnifyingglass")
+                }
+                .disabled(!SteamLog.isEnabled)
+                Text(SteamLog.isEnabled
+                     ? "Review and export separate Steam login, download, export, and app logs."
+                     : "Enable diagnostic logging in Settings to view and export logs.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
             Section("Cleanup") {
                 Button(role: .destructive) { showingRemoveGames = true } label: {
                     Label("Remove Only Game Files", systemImage: "trash")
@@ -642,7 +647,7 @@ private struct InternalStorageScreen: View {
         }
         .scrollContentBackground(.hidden)
         .background(SteamVaultBackdrop())
-        .navigationTitle("Internal Storage")
+        .navigationTitle("Storage")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: refreshStorage)
         .refreshable { refreshStorage() }
@@ -1295,6 +1300,103 @@ private struct FileBrowserFileDetailScreen: View {
     }
 }
 
+
+
+private struct ZIPValidatorScreen: View {
+    @State private var selectedFileName: String?
+    @State private var validationMessage: String?
+    @State private var validationPassed = false
+    @State private var isImporting = false
+
+    var body: some View {
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: 10) {
+                    Image(systemName: "checkmark.seal").font(.system(size: 38)).foregroundStyle(.blue)
+                    Text("Validate a ZIP archive").font(.title2.bold())
+                    Text("Choose a ZIP file to check its archive signatures and end-of-directory structure. This initial validator checks the container structure; it does not yet decompress entries or verify every file checksum.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Button {
+                        isImporting = true
+                    } label: {
+                        Label("Choose ZIP File", systemImage: "doc.badge.plus")
+                            .frame(maxWidth: .infinity).padding(.vertical, 8)
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                .padding(.vertical, 8)
+            }
+            if let selectedFileName {
+                Section("Selected Archive") {
+                    LabeledContent("File", value: selectedFileName)
+                }
+            }
+            if let validationMessage {
+                Section("Validation Result") {
+                    Label(validationPassed ? "ZIP structure looks valid" : "ZIP validation failed",
+                          systemImage: validationPassed ? "checkmark.circle.fill" : "xmark.octagon.fill")
+                        .foregroundStyle(validationPassed ? .green : .red)
+                    Text(validationMessage).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(SteamVaultBackdrop())
+        .fileImporter(isPresented: $isImporting, allowedContentTypes: [.zip], allowsMultipleSelection: false) { result in
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                validate(url)
+            case .failure(let error):
+                selectedFileName = nil
+                validationPassed = false
+                validationMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func validate(_ url: URL) {
+        selectedFileName = url.lastPathComponent
+        validationMessage = nil
+        validationPassed = false
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let handle = try FileHandle(forReadingFrom: url)
+            defer { try? handle.close() }
+            let size = try handle.seekToEnd()
+            guard size >= 22 else {
+                validationMessage = "The selected file is too small to contain a ZIP end record."
+                return
+            }
+            try handle.seek(toOffset: 0)
+            let signature = try handle.read(upToCount: 4) ?? Data()
+            guard signature.count == 4,
+                  signature[0] == 0x50, signature[1] == 0x4b,
+                  signature[2] == 0x03, signature[3] == 0x04
+                    || (signature.count == 4 && signature[0] == 0x50 && signature[1] == 0x4b
+                        && signature[2] == 0x05 && signature[3] == 0x06) else {
+                validationMessage = "The file does not begin with a recognized ZIP local-file or empty-archive signature."
+                return
+            }
+            let tailLength = Int(min(size, 65_557))
+            try handle.seek(toOffset: size - UInt64(tailLength))
+            let tail = try handle.read(upToCount: tailLength) ?? Data()
+            let hasEndRecord = tail.count >= 22 && (0...(tail.count - 22)).contains { index in
+                tail[index] == 0x50 && tail[index + 1] == 0x4b
+                    && tail[index + 2] == 0x05 && tail[index + 3] == 0x06
+            }
+            guard hasEndRecord else {
+                validationMessage = "No ZIP end-of-central-directory record was found in the final 65,557 bytes. The archive may be truncated or malformed."
+                return
+            }
+            validationPassed = true
+            validationMessage = "The ZIP signature and end-of-central-directory record were found. Full entry extraction and CRC/SHA-256 verification are not performed by this structural check."
+        } catch {
+            validationMessage = "Could not read the selected archive: \\(error.localizedDescription)"
+        }
+    }
+}
 
 private struct DiagnosticsLogScreen: View {
     @State private var contents = SteamLog.readLogs()
