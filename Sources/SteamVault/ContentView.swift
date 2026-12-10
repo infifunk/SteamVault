@@ -804,7 +804,7 @@ private struct DownloadsScreen: View {
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 } else {
-                    ForEach(installedApps, id: \\.appID) { app in
+                    ForEach(installedApps, id: \.appID) { app in
                         InstalledDownloadRow(app: app, library: library)
                     }
                 }
