@@ -192,10 +192,13 @@ final class SteamLibraryViewModel: ObservableObject {
             if skippedDLC.isEmpty {
                 SteamLog.event(code: "DL-003", message: "Download completed", details: "appID=\(appID)")
                 isDownloadPaused = false
-                downloadStatus = "Download complete: \(destination.lastPathComponent)"
+                isDownloadCompleted = true
+                downloadStatus = "Installed: \(destination.lastPathComponent)"
                 DownloadBackgroundService.shared.finish(success: true, message: "\(app.name) is ready.")
             } else {
-                downloadStatus = "Game downloaded. DLC without a Windows depot was skipped: \(skippedDLC.joined(separator: ", "))"
+                isDownloadCompleted = true
+                isDownloadPaused = false
+                downloadStatus = "Installed. DLC without a Windows depot was skipped: \(skippedDLC.joined(separator: ", "))"
                 DownloadBackgroundService.shared.finish(success: true, message: "Game downloaded. Some DLC packages were skipped.")
             }
         } catch is CancellationError {
