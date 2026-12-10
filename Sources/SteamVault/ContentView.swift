@@ -1313,8 +1313,8 @@ private struct ZIPValidatorScreen: View {
             Section {
                 VStack(alignment:.leading, spacing:10) {
                     Image(systemName:"checkmark.seal").font(.system(size:38)).foregroundStyle(.blue)
-                    Text("Verify ZIP Against Steam").font(.title2.bold())
-                    Text("Choose a SteamVault game ZIP. SteamVault identifies the game from its exported folder name, reads files directly from the ZIP, and checks them against current Steam depot manifests. Nothing is extracted, repaired, downloaded, or changed.")
+                    Text("Verify ZIP Against Storage & Steam").font(.title2.bold())
+                    Text("Choose a SteamVault game ZIP. SteamVault compares it with the installed game in Storage and independently checks it against Steam depot manifests. The ZIP is read in place; nothing is extracted, repaired, or changed.")
                         .font(.footnote).foregroundStyle(.secondary)
                     Button { isImporting = true } label: {
                         Label("Choose Game ZIP", systemImage:"doc.badge.plus")
@@ -1323,32 +1323,61 @@ private struct ZIPValidatorScreen: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(library.isArchiveVerifying || library.libraryApps.isEmpty)
                     if library.libraryApps.isEmpty {
-                        Text("Sign in to Steam and refresh your library before validating.")
+                        Text("Sign in to Steam and refresh your library to identify the game.")
                             .font(.footnote).foregroundStyle(.orange)
                     }
                 }.padding(.vertical,8)
             }
             if let archiveName { Section("Selected Archive") { LabeledContent("File", value:archiveName) } }
             if library.isArchiveVerifying {
-                Section("Steam Verification") {
+                Section("Verification") {
                     ProgressView()
-                    Text("Identifying game, fetching Steam depot records, and checking ZIP contents in place…")
+                    Text("Comparing ZIP contents with installed files and Steam depot records…")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            if let error = library.archiveVerificationError {
-                Section("Verification Incomplete") {
-                    Label("Could not complete Steam verification", systemImage:"exclamationmark.triangle.fill").foregroundStyle(.orange)
+            if let error = library.localArchiveVerificationError {
+                Section("Installed-File Comparison Incomplete") {
+                    Label("Local comparison could not complete", systemImage:"exclamationmark.triangle.fill").foregroundStyle(.orange)
                     Text(error).font(.footnote).foregroundStyle(.secondary)
-                    Text("An incomplete check is never reported as PASS.").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if let report = library.localArchiveVerificationReport {
+                Section("Installed-File Comparison") {
+                    Label(report.passed ? "PASS · Matches installed game" : "FAIL · Differences found",
+                          systemImage:report.passed ? "checkmark.seal.fill" : "xmark.octagon.fill")
+                        .foregroundStyle(report.passed ? .green : .red)
+                    LabeledContent("Game", value:report.gameName)
+                    LabeledContent("Steam App ID", value:String(report.appID))
+                    LabeledContent("Matched files", value:String(report.matched))
+                    LabeledContent("Missing files", value:String(report.missing))
+                    LabeledContent("Corrupted files", value:String(report.corrupted))
+                    LabeledContent("Unexpected files", value:String(report.unexpected))
+                }
+                if !report.missingFiles.isEmpty {
+                    Section("Missing From ZIP") { ForEach(report.missingFiles,id:\.self) { Text($0).font(.caption).textSelection(.enabled) } }
+                }
+                if !report.corruptedFiles.isEmpty {
+                    Section("Different From Installed") { ForEach(report.corruptedFiles,id:\.self) { Text($0).font(.caption).textSelection(.enabled) } }
+                }
+                if !report.unexpectedFiles.isEmpty {
+                    Section("Not In Installed Game") { ForEach(report.unexpectedFiles,id:\.self) { Text($0).font(.caption).textSelection(.enabled) } }
+                }
+            }
+            if let error = library.archiveVerificationError {
+                Section("Steam Manifest Verification Incomplete") {
+                    Label("Steam verification could not complete", systemImage:"exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Text(error).font(.footnote).foregroundStyle(.secondary)
+                    Text("This does not change the separate installed-file comparison result.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
             if let report = library.archiveVerificationReport {
-                Section("Steam Verification Result") {
+                Section("Steam Manifest Comparison") {
                     Label(report.passed ? "PASS · Matches Steam records" : "FAIL · Differences found",
                           systemImage:report.passed ? "checkmark.seal.fill" : "xmark.octagon.fill")
                         .foregroundStyle(report.passed ? .green : .red)
-                    LabeledContent("Detected game", value:report.gameName)
+                    LabeledContent("Game", value:report.gameName)
                     LabeledContent("Steam App ID", value:String(report.appID))
                     LabeledContent("Matched files", value:String(report.matched))
                     LabeledContent("Missing files", value:String(report.missing))
@@ -1357,13 +1386,13 @@ private struct ZIPValidatorScreen: View {
                     LabeledContent("Depot manifests", value:String(report.depotRecords.count))
                 }
                 if !report.missingFiles.isEmpty {
-                    Section("Missing Files") { ForEach(report.missingFiles,id:\.self) { Text($0).font(.caption).textSelection(.enabled) } }
+                    Section("Missing From Steam Records") { ForEach(report.missingFiles,id:\.self) { Text($0).font(.caption).textSelection(.enabled) } }
                 }
                 if !report.corruptedFiles.isEmpty {
-                    Section("Corrupted / Modified Files") { ForEach(report.corruptedFiles,id:\.self) { Text($0).font(.caption).textSelection(.enabled) } }
+                    Section("Different From Steam Records") { ForEach(report.corruptedFiles,id:\.self) { Text($0).font(.caption).textSelection(.enabled) } }
                 }
                 if !report.unexpectedFiles.isEmpty {
-                    Section("Files Not In Steam Records") { ForEach(report.unexpectedFiles,id:\.self) { Text($0).font(.caption).textSelection(.enabled) } }
+                    Section("Not In Steam Records") { ForEach(report.unexpectedFiles,id:\.self) { Text($0).font(.caption).textSelection(.enabled) } }
                 }
                 Section("Manifest Records") { ForEach(report.depotRecords,id:\.self) { Text($0).font(.caption.monospaced()) } }
             }
