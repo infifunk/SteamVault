@@ -4,6 +4,9 @@ struct SteamVaultZipProgress: Sendable {
     let phase: String
     let completed: Int64
     let total: Int64
+    let completedFiles: Int
+    let totalFiles: Int
+    let currentFile: String
     var fraction: Double { total > 0 ? min(1, Double(completed) / Double(total)) : 0 }
 }
 
@@ -47,13 +50,21 @@ enum SteamVaultZip {
         }
 
         var totalBytes: Int64 = 0
-        progress(SteamVaultZipProgress(phase: "Scanning files", completed: 0, total: 1))
+        var expectedFiles = 0
+        var expectedPaths = Set<String>()
+        progress(SteamVaultZipProgress(phase: "Scanning files", completed: 0, total: 1,
+                                       completedFiles: 0, totalFiles: 0, currentFile: ""))
         while let url = enumerator.nextObject() as? URL {
             let values = try url.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
-            if values.isDirectory != true { totalBytes += Int64(values.fileSize ?? 0) }
+            if values.isDirectory != true {
+                totalBytes += Int64(values.fileSize ?? 0)
+                expectedFiles += 1
+                expectedPaths.insert(String(url.standardizedFileURL.path.dropFirst(root.path.count)))
+            }
         }
         SteamLog.event(code: "ZIP-002", message: "Game export file scan completed", details: "total_bytes=\(totalBytes)")
-        progress(SteamVaultZipProgress(phase: "Preparing archive", completed: 0, total: max(totalBytes, 1)))
+        progress(SteamVaultZipProgress(phase: "Preparing archive", completed: 0, total: max(totalBytes, 1),
+                                       completedFiles: 0, totalFiles: expectedFiles, currentFile: ""))
         guard let writerEnumerator = fm.enumerator(at: root,
             includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey],
             options: [.skipsHiddenFiles]) else {
@@ -73,9 +84,12 @@ enum SteamVaultZip {
 
             var processedBytes: Int64 = 0
             var verifiedFiles = 0
+            var seenPaths = Set<String>()
             while let url = writerEnumerator.nextObject() as? URL {
                 let values = try url.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
                 let isDirectory = values.isDirectory == true
+                let sourceRelativePath = String(url.standardizedFileURL.path.dropFirst(root.path.count))
+                if !isDirectory { seenPaths.insert(sourceRelativePath) }
                 let relative = String(url.standardizedFileURL.path.dropFirst(root.path.count))
                     .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
                 let entryPath = root.lastPathComponent + "/" + relative + (isDirectory ? "/" : "")
@@ -128,8 +142,10 @@ enum SteamVaultZip {
 
                     processedBytes += Int64(size)
                     verifiedFiles += 1
-                    progress(SteamVaultZipProgress(phase: "Verifying files", completed: processedBytes,
-                                                   total: max(totalBytes, 1)))
+                    progress(SteamVaultZipProgress(phase: "Creating & verifying ZIP",
+                                                   completed: processedBytes, total: max(totalBytes, 1),
+                                                   completedFiles: verifiedFiles, totalFiles: expectedFiles,
+                                                   currentFile: relative))
                     if verifiedFiles % 100 == 0 {
                         SteamLog.event(code: "ZIP-VERIFY", message: "Individual ZIP file checksums verified",
                                        details: "entries=\(verifiedFiles), verified_bytes=\(processedBytes), last_file=\(url.lastPathComponent)")
@@ -140,6 +156,10 @@ enum SteamVaultZip {
                     localOffset: localOffset, dataOffset: dataOffset, isDirectory: isDirectory))
             }
 
+            guard seenPaths == expectedPaths, verifiedFiles == expectedFiles else {
+                let missing = expectedPaths.subtracting(seenPaths).first ?? "source folder changed during export"
+                throw SteamVaultZipError.verificationFailed(missing)
+            }
             let centralOffset = offset
             for entry in entries {
                 var extra = Data()
@@ -194,7 +214,8 @@ enum SteamVaultZip {
                        zip64EndOffset: zip64EndOffset)
             SteamLog.event(code: "ZIP-006", message: "Game export ZIP verification completed", details: "entries=\(entries.count), source_bytes=\(totalBytes)")
             progress(SteamVaultZipProgress(phase: "Verified", completed: max(totalBytes, 1),
-                                           total: max(totalBytes, 1)))
+                                           total: max(totalBytes, 1), completedFiles: verifiedFiles,
+                                           totalFiles: expectedFiles, currentFile: ""))
         } catch {
             SteamLog.event(code: "ZIP-099", severity: .error, message: "Game export ZIP creation or verification failed", details: error.localizedDescription)
             try? fm.removeItem(at: destination)
