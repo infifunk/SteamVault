@@ -636,12 +636,21 @@ private struct InternalStorageScreen: View {
     }
 
     private func refreshStorage() {
-        gameBytes = directorySize(documentsURL?.appendingPathComponent("Downloads"))
-        cacheBytes = directorySize(cacheURL)
-        usedBytes = directorySize(documentsURL) + directorySize(cacheURL)
+        let documents = documentsURL
+        let cache = cacheURL
+        Task.detached(priority: .utility) {
+            let games = Self.directorySize(documents?.appendingPathComponent("Downloads"))
+            let caches = Self.directorySize(cache)
+            let total = Self.directorySize(documents) + caches
+            await MainActor.run {
+                gameBytes = games
+                cacheBytes = caches
+                usedBytes = total
+            }
+        }
     }
 
-    private func directorySize(_ url: URL?) -> Int64 {
+    nonisolated private static func directorySize(_ url: URL?) -> Int64 {
         guard let url, let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles]) else { return 0 }
         var total: Int64 = 0
         for case let fileURL as URL in enumerator {
@@ -747,6 +756,7 @@ private struct GameFilesBrowserScreen: View {
     let rootURL: URL?
     @State private var refreshID = UUID()
     @State private var entries: [URL] = []
+    @State private var folderSizes: [String: Int64] = [:]
     @State private var isSelecting = false
     @State private var selectedFolder: URL?
     @State private var isExporting = false
@@ -773,7 +783,7 @@ private struct GameFilesBrowserScreen: View {
                                         selectedFolder = entry
                                     } label: {
                                         HStack {
-                                            FileBrowserEntryRow(url: entry, isDirectory: true, size: directorySize(entry))
+                                            FileBrowserEntryRow(url: entry, isDirectory: true, size: folderSizes[entry.path] ?? 0)
                                             Spacer()
                                             Image(systemName: selectedFolder == entry ? "checkmark.circle.fill" : "circle")
                                                 .foregroundStyle(selectedFolder == entry ? Color.accentColor : Color.secondary)
@@ -863,7 +873,7 @@ private struct GameFilesBrowserScreen: View {
     private func loadEntries() {
         guard let rootURL else { return }
         let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey]
-        entries = ((try? FileManager.default.contentsOfDirectory(at: rootURL,
+        let loaded = ((try? FileManager.default.contentsOfDirectory(at: rootURL,
                                                                   includingPropertiesForKeys: keys,
                                                                   options: [.skipsHiddenFiles])) ?? [])
             .sorted {
@@ -872,6 +882,23 @@ private struct GameFilesBrowserScreen: View {
                 if lhs != rhs { return lhs && !rhs }
                 return $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending
             }
+        entries = loaded
+        Task.detached(priority: .utility) {
+            var sizes: [String: Int64] = [:]
+            for entry in loaded where (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+                sizes[entry.path] = Self.directorySizeOnDisk(entry)
+            }
+            await MainActor.run { folderSizes = sizes }
+        }
+    }
+
+    private static func directorySizeOnDisk(_ url: URL) -> Int64 {
+        guard let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles]) else { return 0 }
+        var total: Int64 = 0
+        for case let fileURL as URL in enumerator {
+            total += Int64((try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
+        return total
     }
 
     private func directorySize(_ url: URL) -> Int64 {
