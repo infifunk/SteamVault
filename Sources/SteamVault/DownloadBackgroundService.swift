@@ -12,8 +12,8 @@ final class DownloadBackgroundService {
     static let shared = DownloadBackgroundService()
 
     private let taskIdentifier = "com.github.infifunk.steamvault.download.queue"
-    @available(iOS 26.0, *)
-    private var continuedTask: BGContinuedProcessingTask?
+    // Store as AnyObject so the iOS 26-only type is not exposed in an iOS 17 property declaration.
+    private var continuedTask: AnyObject?
     private var registrationAttempted = false
     private var audioPlayer: AVAudioPlayer?
     private var expiration: (() -> Void)?
@@ -55,7 +55,7 @@ final class DownloadBackgroundService {
         Task { @MainActor in
             await liveActivity?.update(ActivityContent(state: latestActivityState, staleDate: nil))
         }
-        guard #available(iOS 26.0, *), let task = continuedTask else { return }
+        guard #available(iOS 26.0, *), let task = continuedTask as? BGContinuedProcessingTask else { return }
         let backgroundTotal = Int64(clamping: max(totalBytes, 1))
         if task.progress.totalUnitCount != backgroundTotal {
             task.progress.totalUnitCount = backgroundTotal
@@ -71,7 +71,7 @@ final class DownloadBackgroundService {
         stopSilentAudio()
         endLiveActivity(success: success)
 
-        if #available(iOS 26.0, *), let task = continuedTask {
+        if #available(iOS 26.0, *), let task = continuedTask as? BGContinuedProcessingTask {
             task.setTaskCompleted(success: success)
             continuedTask = nil
         }
@@ -178,7 +178,7 @@ final class DownloadBackgroundService {
                 MainActor.assumeIsolated {
                     guard let self, self.isActive else { return }
                     SteamLog.event("[bg-download] continued-processing task expired; pausing download")
-                    self.continuedTask?.setTaskCompleted(success: false)
+                    (self.continuedTask as? BGContinuedProcessingTask)?.setTaskCompleted(success: false)
                     self.continuedTask = nil
                     self.stopSilentAudio()
                     self.isActive = false
