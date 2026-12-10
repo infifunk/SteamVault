@@ -3,9 +3,9 @@ import UIKit
 import UniformTypeIdentifiers
 
 // Version Identifier
-private let steamVaultDisplayVersion = "0.2.7"
+private let steamVaultDisplayVersion = "0.2.8"
 
-private enum VaultTab: Hashable { case library, zipValidator, storage, settings }
+private enum VaultTab: Hashable { case library, downloads, zipValidator, storage, settings }
 private enum VaultTheme: String, CaseIterable, Identifiable {
     case system = "System", light = "Light", dark = "Dark"
     var id: String { rawValue }
@@ -42,6 +42,7 @@ struct ContentView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var tab: VaultTab = .library
     @State private var search = ""
+    @FocusState private var isSearchFocused: Bool
     @State private var showCrashNotice = SVCrashLog.hasCrashLog
     @State private var showCrashExport = false
 
@@ -75,6 +76,7 @@ struct ContentView: View {
                             ToolbarItem(placement: .topBarLeading) {
                                 Menu {
                                     Button { tab = .library } label: { Label("Library", systemImage: "square.grid.2x2.fill") }
+                                    Button { tab = .downloads } label: { Label("Downloads", systemImage: "arrow.down.circle") }
                                     Button { tab = .zipValidator } label: { Label("ZIP Validator", systemImage: "checkmark.seal") }
                                     Button { tab = .storage } label: { Label("Storage", systemImage: "internaldrive") }
                                     Button { tab = .settings } label: { Label("Settings", systemImage: "gearshape") }
@@ -112,6 +114,10 @@ struct ContentView: View {
                     }
                     .tabItem { Label("Library", systemImage: "square.grid.2x2.fill") }
                     .tag(VaultTab.library)
+
+                    NavigationStack { DownloadsScreen(library: library).navigationTitle("Downloads") }
+                        .tabItem { Label("Downloads", systemImage: "arrow.down.circle") }
+                        .tag(VaultTab.downloads)
 
                     NavigationStack { ZIPValidatorScreen(library: library).navigationTitle("ZIP Validator") }
                         .tabItem { Label("ZIP Validator", systemImage: "checkmark.seal") }
@@ -161,6 +167,8 @@ struct ContentView: View {
         switch tab {
         case .library:
             libraryScreen.navigationTitle("Discover")
+        case .downloads:
+            DownloadsScreen(library: library).navigationTitle("Downloads")
         case .zipValidator:
             ZIPValidatorScreen(library: library).navigationTitle("ZIP Validator")
         case .storage:
@@ -190,9 +198,31 @@ struct ContentView: View {
                         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                         TextField("Search games or App IDs", text: $search)
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
+                            .focused($isSearchFocused)
+                        if isSearchFocused {
+                            Button {
+                                isSearchFocused = false
+                            } label: {
+                                Text("Done")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Color.accentColor)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Close keyboard")
+                        }
                     }
                     .padding(.horizontal, 15).padding(.vertical, 12)
                     .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 16))
+
+                    if library.activeDownloadAppID != nil || library.isDownloadPaused {
+                        NavigationLink {
+                            DownloadsScreen(library: library).navigationTitle("Downloads")
+                        } label: {
+                            ActiveDownloadBanner(library: library)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
                     if library.isLoading && library.libraryApps.isEmpty {
                         ProgressView("Loading your Steam library…").frame(maxWidth: .infinity).padding(32)
                     } else if let error = library.errorMessage, library.libraryApps.isEmpty {
@@ -700,6 +730,48 @@ private struct GameScreen: View {
         }
         .background(SteamVaultBackdrop())
         .navigationTitle(app.name).navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct ActiveDownloadBanner: View {
+    @ObservedObject var library: SteamLibraryViewModel
+
+    private var appID: UInt32? { library.activeDownloadAppID ?? library.lastDownloadAppID }
+    private var appTitle: String {
+        guard let appID else { return "Game download" }
+        return library.libraryApps.first(where: { $0.appID == appID })?.name ?? "App \(appID)"
+    }
+    private var progress: SteamDownloadProgress { library.downloadProgress ?? SteamDownloadProgress() }
+    private var percent: Int { Int((progress.fraction * 100).rounded()) }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 11).fill(Color.accentColor.opacity(0.14))
+                    .frame(width: 42, height: 42)
+                Image(systemName: library.isDownloadPaused ? "pause.fill" : "arrow.down.circle.fill")
+                    .font(.title3.weight(.semibold)).foregroundStyle(library.isDownloadPaused ? .orange : Color.accentColor)
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Text(appTitle).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Spacer()
+                    Text(library.isDownloadPaused ? "PAUSED" : "\(percent)%")
+                        .font(.caption2.weight(.bold)).foregroundStyle(library.isDownloadPaused ? .orange : .secondary)
+                        .monospacedDigit()
+                }
+                ProgressView(value: progress.fraction)
+                    .tint(library.isDownloadPaused ? .orange : Color.accentColor)
+                Text(library.isDownloadPaused ? "Tap to resume or review download" : "Download in progress · Tap for details")
+                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+        }
+        .padding(12)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.accentColor.opacity(0.16), lineWidth: 1))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(appTitle), \(library.isDownloadPaused ? "paused" : "downloading"), \(percent) percent. Open Downloads.")
     }
 }
 
