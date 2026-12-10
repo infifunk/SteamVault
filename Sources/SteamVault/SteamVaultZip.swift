@@ -219,6 +219,24 @@ enum SteamVaultZip {
                        centralOffset: centralOffset, centralSize: centralSize,
                        zip64EndOffset: zip64EndOffset)
             SteamLog.event(code: "ZIP-006", message: "Game export ZIP verification completed", details: "entries=\(entries.count), source_bytes=\(totalBytes)")
+            let reportURL = destination.deletingPathExtension().appendingPathExtension("verification.txt")
+            var report = [
+                "STEAMVAULT EXPORT VERIFICATION",
+                "Result: PASS",
+                "Verified files: \(verifiedFiles)",
+                "Missing files: 0",
+                "Unexpected files: 0",
+                "Source bytes: \(totalBytes)",
+                "ZIP structure: PASS",
+                "Per-file CRC32: PASS",
+                "Per-file SHA-256: PASS",
+                "",
+                "SHA-256 FILE MANIFEST"
+            ]
+            for entry in entries where !entry.isDirectory {
+                report.append("\(entry.sha256)  \(String(data: entry.name, encoding: .utf8) ?? "unknown")")
+            }
+            try report.joined(separator: "\\n").write(to: reportURL, atomically: true, encoding: .utf8)
             progress(SteamVaultZipProgress(phase: "Verified", completed: max(totalBytes, 1),
                                            total: max(totalBytes, 1), completedFiles: verifiedFiles,
                                            totalFiles: expectedFiles, currentFile: ""))
