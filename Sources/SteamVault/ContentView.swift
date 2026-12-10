@@ -22,6 +22,8 @@ struct ContentView: View {
     @AppStorage("steamvault.appearance") private var theme = VaultTheme.system.rawValue
     @State private var tab: VaultTab = .library
     @State private var search = ""
+    @State private var showCrashNotice = SVCrashLog.hasCrashLog
+    @State private var showCrashExport = false
 
     private var scheme: ColorScheme? { VaultTheme(rawValue: theme)?.scheme }
     private var apps: [SteamAppInfo] {
@@ -60,6 +62,27 @@ struct ContentView: View {
         .task { await library.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: SteamSignIn.didChange)) { _ in
             Task { await library.refresh() }
+        }
+        .alert("Previous session ended unexpectedly", isPresented: $showCrashNotice) {
+            Button("Export Crash Log") { showCrashExport = true }
+            Button("Later", role: .cancel) {}
+        } message: {
+            Text("SteamVault saved an SVcrash-log.txt report. Export it to share the diagnostic details.")
+        }
+        .sheet(isPresented: $showCrashExport) {
+            NavigationStack {
+                VStack(spacing: 18) {
+                    Image(systemName: "doc.text.magnifyingglass").font(.system(size: 42)).foregroundStyle(.orange)
+                    Text("SVcrash-log.txt").font(.headline)
+                    Text("This report is kept in SteamVault until another unexpected termination replaces it.")
+                        .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    ShareLink(item: SVCrashLog.logURL) {
+                        Label("Export Crash Log", systemImage: "square.and.arrow.up")
+                            .frame(maxWidth: .infinity).padding(.vertical, 12)
+                    }.buttonStyle(.borderedProminent)
+                    Spacer()
+                }.padding(24).navigationTitle("Crash Report").navigationBarTitleDisplayMode(.inline)
+            }
         }
     }
 
@@ -730,6 +753,8 @@ private struct GameFilesBrowserScreen: View {
     @State private var showingPicker = false
     @State private var archiveURL: URL?
     @State private var exportError: String?
+    @State private var exportPhase = "Preparing…"
+    @State private var exportFraction = 0.0
 
     var body: some View {
         Group {
@@ -805,9 +830,15 @@ private struct GameFilesBrowserScreen: View {
         }
         .overlay {
             if isExporting {
-                ProgressView("Creating and verifying ZIP…")
-                    .padding(20)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                VStack(spacing: 12) {
+                    Text(exportPhase).font(.headline)
+                    ProgressView(value: exportFraction)
+                        .progressViewStyle(.linear).frame(width: 230)
+                    Text("\(Int(exportFraction * 100))%")
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+                .padding(20)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
             }
         }
         .sheet(isPresented: $showingPicker, onDismiss: {
@@ -844,6 +875,7 @@ private struct GameFilesBrowserScreen: View {
     }
 
     private func directorySize(_ url: URL) -> Int64 {
+        // This is used only by the background sizing task below.
         guard let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles]) else { return 0 }
         var total: Int64 = 0
         for case let fileURL as URL in enumerator {
@@ -855,12 +887,19 @@ private struct GameFilesBrowserScreen: View {
     private func exportSelectedFolder() {
         guard let selectedFolder else { return }
         isExporting = true
+        exportPhase = "Scanning files…"
+        exportFraction = 0
         let destination = FileManager.default.temporaryDirectory
             .appendingPathComponent(selectedFolder.lastPathComponent + ".zip")
         Task {
             do {
                 try await Task.detached(priority: .userInitiated) {
-                    try SteamVaultZip.create(from: selectedFolder, to: destination)
+                    try SteamVaultZip.create(from: selectedFolder, to: destination) { update in
+                        Task { @MainActor in
+                            exportPhase = update.phase
+                            exportFraction = update.fraction
+                        }
+                    }
                 }.value
                 archiveURL = destination
                 isSelecting = false
