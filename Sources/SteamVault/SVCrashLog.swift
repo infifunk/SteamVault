@@ -37,20 +37,20 @@ enum SVCrashLog {
         let priorExportLog = (try? String(contentsOf: diagnosticURL, encoding: .utf8)) ?? "No export log was persisted."
         let report = [
             "STEAMVAULT INTERRUPTED EXPORT REPORT",
-            "Detected: \\(ISO8601DateFormatter().string(from: Date()))",
-            "Started: \\(ISO8601DateFormatter().string(from: state.startedAt))",
-            "Source folder: \\(state.sourceFolder)",
-            "Destination: \\(state.destination)",
-            "Progress at last checkpoint: \\(state.completedFiles)/\\(state.totalFiles) files",
-            "Bytes at last checkpoint: \\(state.completedBytes) / \\(state.totalBytes)",
-            "Last file: \\(state.currentFile.isEmpty ? "Not recorded" : state.currentFile)",
-            "Last checkpoint: \\(ISO8601DateFormatter().string(from: state.lastUpdated))",
+            "Detected: \(ISO8601DateFormatter().string(from: Date()))",
+            "Started: \(ISO8601DateFormatter().string(from: state.startedAt))",
+            "Source folder: \(state.sourceFolder)",
+            "Destination: \(state.destination)",
+            "Progress at last checkpoint: \(state.completedFiles)/\(state.totalFiles) files",
+            "Bytes at last checkpoint: \(state.completedBytes) / \(state.totalBytes)",
+            "Last file: \(state.currentFile.isEmpty ? "Not recorded" : state.currentFile)",
+            "Last checkpoint: \(ISO8601DateFormatter().string(from: state.lastUpdated))",
             "",
             "Termination reason: Unknown. iOS does not provide an app-readable guarantee that distinguishes memory pressure, system termination, force quit, or a crash.",
             "",
             "PREVIOUS GAME EXPORT LOG",
             priorExportLog
-        ].joined(separator: "\\n")
+        ].joined(separator: "\n")
         try? report.write(to: logURL, atomically: true, encoding: .utf8)
         try? FileManager.default.removeItem(at: marker)
     }
