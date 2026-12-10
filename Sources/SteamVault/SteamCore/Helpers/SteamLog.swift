@@ -59,6 +59,10 @@ enum SteamLog {
         }
     }
     static func readLogs() -> String {
+        queue.sync { readLogsOnQueue() }
+    }
+
+    private static func readLogsOnQueue() -> String {
         guard let directory else { return "No diagnostic logs are available." }
         let names = ["SteamVault.previous.log", "SteamVault.log"]
         let text = names.compactMap { try? String(contentsOf: directory.appendingPathComponent($0), encoding: .utf8) }.joined(separator: "\n")
