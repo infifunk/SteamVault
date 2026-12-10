@@ -27,6 +27,7 @@ targets:
       - target: SteamVaultLiveActivity
         embed: true
     info:
+      path: Sources/SteamVault/Info.plist
       properties:
         UIBackgroundModes:
           - audio
@@ -57,6 +58,7 @@ targets:
       - path: Sources/SteamVaultLiveActivity
       - path: Sources/Shared/DownloadActivityAttributes.swift
     info:
+      path: Sources/SteamVaultLiveActivity/Info.plist
       properties:
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
