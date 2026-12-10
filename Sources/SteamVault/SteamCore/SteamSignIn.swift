@@ -80,6 +80,7 @@ enum SteamSignIn {
     /// Stable SteamVault-owned ID used for support searches and diagnostics.
     static func errorID(_ error: Error) -> String {
         if let steam = error as? SteamError { return steam.errorID }
+        if error is SteamFileError { return "SV-FILE-001" }
         if let url = error as? URLError {
             switch url.code {
             case .notConnectedToInternet: return "SV-NET-006"
@@ -90,7 +91,31 @@ enum SteamSignIn {
             case .secureConnectionFailed, .serverCertificateHasBadDate, .serverCertificateUntrusted,
                  .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid:
                 return "SV-NET-010"
+            case .cancelled: return "SV-GEN-002"
             default: return "SV-NET-099"
+            }
+        }
+
+        // Preserve useful distinctions when Foundation reports filesystem failures.
+        let ns = error as NSError
+        if ns.domain == NSCocoaErrorDomain {
+            switch ns.code {
+            case 4, 260: return "SV-FILE-002"       // missing file
+            case 257, 513: return "SV-FILE-003"    // permission denied
+            case 516: return "SV-FILE-004"         // destination already exists
+            case 259: return "SV-FILE-005"         // corrupt/unreadable file
+            case 640: return "SV-STORAGE-002"      // no space
+            default: return "SV-FILE-099"
+            }
+        }
+        if ns.domain == NSPOSIXErrorDomain {
+            switch ns.code {
+            case 2: return "SV-FILE-002"           // ENOENT
+            case 1, 13: return "SV-FILE-003"       // EPERM / EACCES
+            case 17: return "SV-FILE-004"          // EEXIST
+            case 5: return "SV-FILE-006"           // EIO
+            case 28: return "SV-STORAGE-002"       // ENOSPC
+            default: return "SV-FILE-099"
             }
         }
         return "SV-GEN-001"
