@@ -1,5 +1,4 @@
 import AVFoundation
-import ActivityKit
 import BackgroundTasks
 import UIKit
 import UserNotifications
@@ -20,10 +19,6 @@ final class DownloadBackgroundService {
     private var downloadName = "Steam download"
     private var isActive = false
     private var notificationPermissionRequested = false
-    private var liveActivity: Activity<SteamDownloadActivityAttributes>?
-    private var latestActivityState = SteamDownloadActivityAttributes.ContentState(
-        completedBytes: 0, totalBytes: 0, progress: 0, status: "Preparing"
-    )
 
     private init() {}
 
@@ -32,10 +27,6 @@ final class DownloadBackgroundService {
         isActive = true
         downloadName = name
         expiration = onExpiration
-        latestActivityState = SteamDownloadActivityAttributes.ContentState(
-            completedBytes: 0, totalBytes: 0, progress: 0, status: "Preparing"
-        )
-        beginLiveActivity(appID: appID, gameName: name)
         requestNotificationPermission()
 
         if #available(iOS 26.0, *) {
@@ -49,12 +40,6 @@ final class DownloadBackgroundService {
         let total = Int64(clamping: totalBytes)
         let completed = Int64(clamping: min(doneBytes, totalBytes))
         let fraction = total > 0 ? min(1, max(0, Double(completed) / Double(total))) : 0
-        latestActivityState = SteamDownloadActivityAttributes.ContentState(
-            completedBytes: completed, totalBytes: total, progress: fraction, status: "Downloading"
-        )
-        Task { @MainActor in
-            await liveActivity?.update(ActivityContent(state: latestActivityState, staleDate: nil))
-        }
         guard #available(iOS 26.0, *), let task = continuedTask as? BGContinuedProcessingTask else { return }
         let backgroundTotal = Int64(clamping: max(totalBytes, 1))
         if task.progress.totalUnitCount != backgroundTotal {
@@ -69,7 +54,6 @@ final class DownloadBackgroundService {
         isActive = false
         expiration = nil
         stopSilentAudio()
-        endLiveActivity(success: success)
 
         if #available(iOS 26.0, *), let task = continuedTask as? BGContinuedProcessingTask {
             task.setTaskCompleted(success: success)
@@ -80,49 +64,6 @@ final class DownloadBackgroundService {
         let title = success ? "Download complete" : "Download stopped"
         let body = message ?? (success ? "\(downloadName) is ready." : "\(downloadName) did not finish.")
         postNotification(title: title, body: body)
-    }
-
-    private func beginLiveActivity(appID: UInt32, gameName: String) {
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
-            SteamLog.event("[live-activity] Live Activities are disabled by the user or system")
-            return
-        }
-        let attributes = SteamDownloadActivityAttributes(appID: appID, gameName: gameName)
-        let initialState = latestActivityState
-        Task { @MainActor in
-            do {
-                let activity = try Activity.request(
-                    attributes: attributes,
-                    content: ActivityContent(state: initialState, staleDate: nil),
-                    pushType: nil
-                )
-                guard self.isActive else {
-                    await activity.end(nil, dismissalPolicy: .immediate)
-                    return
-                }
-                self.liveActivity = activity
-                SteamLog.event("[live-activity] Download Live Activity started for appID=\(appID)")
-                if self.latestActivityState != initialState {
-                    await activity.update(ActivityContent(state: self.latestActivityState, staleDate: nil))
-                }
-            } catch {
-                SteamLog.event("[live-activity] Could not start download Live Activity: \(error.localizedDescription)")
-            }
-        }
-    }
-
-    private func endLiveActivity(success: Bool) {
-        guard let activity = liveActivity else { return }
-        liveActivity = nil
-        var finalState = latestActivityState
-        finalState.status = success ? "Complete" : "Paused"
-        if success { finalState.progress = 1 }
-        Task { @MainActor in
-            await activity.end(
-                ActivityContent(state: finalState, staleDate: nil),
-                dismissalPolicy: .after(Date().addingTimeInterval(8))
-            )
-        }
     }
 
     @available(iOS 26.0, *)
