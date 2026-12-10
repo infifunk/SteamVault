@@ -35,6 +35,7 @@ final class SteamLibraryViewModel: ObservableObject {
         guard !isLoading else { return }
         isLoading = true
         errorMessage = nil
+        SteamLog.event(code: "NET-000", message: "Refreshing Steam library")
         defer { isLoading = false }
 
         do {
@@ -53,6 +54,7 @@ final class SteamLibraryViewModel: ObservableObject {
             accountName = SteamSignIn.accountName
         } catch {
             errorMessage = SteamSignIn.message(error)
+            SteamLog.event(code: "NET-001", severity: .error, message: "Steam library refresh failed", details: SteamSignIn.reason(error))
         }
     }
 
@@ -98,6 +100,7 @@ final class SteamLibraryViewModel: ObservableObject {
         lastDownloadAppID = appID
         isDownloadPaused = false
         downloadStatus = verifying ? "Preparing Steam depot verification…" : "Preparing Steam depots…"
+        SteamLog.event(code: "DL-000", message: "Download started", details: "appID=\(appID); verification=\(verifying)")
         downloadTask = Task { await performDownload(appID: appID, selectedDLC: selectedDLC) }
     }
 
@@ -176,6 +179,7 @@ final class SteamLibraryViewModel: ObservableObject {
                 }
             }
             if skippedDLC.isEmpty {
+                SteamLog.event(code: "DL-003", message: "Download completed", details: "appID=\(appID)")
                 isDownloadPaused = false
                 downloadStatus = "Download complete: \(destination.lastPathComponent)"
             } else {
@@ -184,11 +188,13 @@ final class SteamLibraryViewModel: ObservableObject {
         } catch is CancellationError {
             isDownloadCompleted = false
             isDownloadPaused = true
+            SteamLog.event(code: "DL-002", severity: .warning, message: "Download paused", details: "appID=\(appID)")
             downloadStatus = "Paused. Resume to continue from verified chunks."
         } catch {
             isDownloadCompleted = false
             isDownloadPaused = false
             downloadStatus = "Download failed: \(SteamSignIn.message(error))"
+            SteamLog.event(code: "DL-001", severity: .error, message: "Download failed", details: "appID=\(appID); \(SteamSignIn.reason(error))")
         }
     }
 
