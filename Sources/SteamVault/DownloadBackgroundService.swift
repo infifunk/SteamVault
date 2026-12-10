@@ -96,6 +96,10 @@ final class DownloadBackgroundService {
                     content: ActivityContent(state: initialState, staleDate: nil),
                     pushType: nil
                 )
+                guard self.isActive else {
+                    await activity.end(nil, dismissalPolicy: .immediate)
+                    return
+                }
                 self.liveActivity = activity
                 SteamLog.event("[live-activity] Download Live Activity started for appID=\(appID)")
                 if self.latestActivityState != initialState {
