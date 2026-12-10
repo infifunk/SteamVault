@@ -1059,14 +1059,36 @@ private struct FileBrowserDirectoryView: View {
 
     @State private var entries: [URL] = []
     @State private var folderSizes: [String: Int64] = [:]
+    @State private var searchText = ""
+    @State private var sortBySize = false
+    @State private var sortByType = false
+
+    private var visibleEntries: [URL] {
+        entries.filter { searchText.isEmpty || $0.lastPathComponent.localizedCaseInsensitiveContains(searchText) }
+            .sorted {
+                if sortBySize {
+                    let a = (try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? folderSizes[$0.path].map(Int.init) ?? 0
+                    let b = (try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? folderSizes[$1.path].map(Int.init) ?? 0
+                    return a > b
+                }
+                if sortByType {
+                    let a = $0.pathExtension.lowercased(), b = $1.pathExtension.lowercased()
+                    if a != b { return a < b }
+                }
+                let a = (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+                let b = (try? $1.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+                if a != b { return a && !b }
+                return $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending
+            }
+    }
 
     var body: some View {
         List {
-            if entries.isEmpty {
+            if visibleEntries.isEmpty {
                 ContentUnavailableView("No files here", systemImage: "folder", description: Text("Downloaded game files will appear here."))
                     .listRowBackground(Color.clear)
             } else {
-                ForEach(entries, id: \.standardizedFileURL.path) { entry in
+                ForEach(visibleEntries, id: \.standardizedFileURL.path) { entry in
                     let values = try? entry.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
                     let isDirectory = values?.isDirectory == true
                     if isDirectory {
@@ -1089,6 +1111,16 @@ private struct FileBrowserDirectoryView: View {
         .background(SteamVaultBackdrop())
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $searchText, prompt: "Search this folder")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button("Sort by name") { sortBySize = false; sortByType = false }
+                    Button("Sort by size") { sortBySize = true; sortByType = false }
+                    Button("Sort by file type") { sortByType = true; sortBySize = false }
+                } label: { Image(systemName: "arrow.up.arrow.down") }
+            }
+        }
         .onAppear(perform: loadEntries)
         .onChange(of: refreshID) { _, _ in loadEntries() }
     }
