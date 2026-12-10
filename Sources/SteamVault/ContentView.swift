@@ -37,6 +37,7 @@ struct ContentView: View {
     @StateObject private var library = SteamLibraryViewModel()
     @AppStorage("steamvault.appearance") private var theme = VaultTheme.system.rawValue
     @AppStorage("steamvault.visualTheme") private var visualTheme = VaultVisualTheme.steam.rawValue
+    @AppStorage("steamvault.navigationStyle") private var navigationStyle = "Tabs"
     @Environment(\.colorScheme) private var colorScheme
     @State private var tab: VaultTab = .library
     @State private var search = ""
@@ -55,33 +56,65 @@ struct ContentView: View {
     }
 
     var body: some View {
-        TabView(selection: $tab) {
-            NavigationStack {
-                libraryScreen
-                    .navigationTitle("Discover")
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            NavigationLink { AccountScreen(library: library) } label: {
-                                Image(systemName: "person.crop.circle.fill").font(.title2)
+        Group {
+            if navigationStyle == "Menu" {
+                NavigationStack {
+                    menuPage
+                        .toolbar {
+                            ToolbarItem(placement: .topBarLeading) {
+                                Menu {
+                                    Button { tab = .library } label: { Label("Library", systemImage: "square.grid.2x2.fill") }
+                                    Button { tab = .zipValidator } label: { Label("ZIP Validator", systemImage: "checkmark.seal") }
+                                    Button { tab = .storage } label: { Label("Storage", systemImage: "internaldrive") }
+                                    Button { tab = .settings } label: { Label("Settings", systemImage: "gearshape") }
+                                } label: {
+                                    Image(systemName: "line.3.horizontal")
+                                        .font(.title2.weight(.semibold))
+                                        .frame(width: 36, height: 36)
+                                        .contentShape(Rectangle())
+                                }
+                                .accessibilityLabel("Open navigation menu")
                             }
-                            .accessibilityLabel("Steam account")
+                            if tab == .library {
+                                ToolbarItem(placement: .topBarTrailing) {
+                                    NavigationLink { AccountScreen(library: library) } label: {
+                                        Image(systemName: "person.crop.circle.fill").font(.title2)
+                                    }
+                                    .accessibilityLabel("Steam account")
+                                }
+                            }
                         }
+                }
+            } else {
+                TabView(selection: $tab) {
+                    NavigationStack {
+                        libraryScreen
+                            .navigationTitle("Discover")
+                            .toolbar {
+                                ToolbarItem(placement: .topBarTrailing) {
+                                    NavigationLink { AccountScreen(library: library) } label: {
+                                        Image(systemName: "person.crop.circle.fill").font(.title2)
+                                    }
+                                    .accessibilityLabel("Steam account")
+                                }
+                            }
                     }
+                    .tabItem { Label("Library", systemImage: "square.grid.2x2.fill") }
+                    .tag(VaultTab.library)
+
+                    NavigationStack { ZIPValidatorScreen(library: library).navigationTitle("ZIP Validator") }
+                        .tabItem { Label("ZIP Validator", systemImage: "checkmark.seal") }
+                        .tag(VaultTab.zipValidator)
+
+                    NavigationStack { InternalStorageScreen(library: library).navigationTitle("Storage") }
+                        .tabItem { Label("Storage", systemImage: "internaldrive") }
+                        .tag(VaultTab.storage)
+
+                    NavigationStack { SettingsScreen(library: library, theme: $theme, visualTheme: $visualTheme, navigationStyle: $navigationStyle).navigationTitle("Settings") }
+                        .tabItem { Label("Settings", systemImage: "gearshape") }
+                        .tag(VaultTab.settings)
+                }
             }
-            .tabItem { Label("Library", systemImage: "square.grid.2x2.fill") }
-            .tag(VaultTab.library)
-
-            NavigationStack { ZIPValidatorScreen(library: library).navigationTitle("ZIP Validator") }
-                .tabItem { Label("ZIP Validator", systemImage: "checkmark.seal") }
-                .tag(VaultTab.zipValidator)
-
-            NavigationStack { InternalStorageScreen(library: library).navigationTitle("Storage") }
-                .tabItem { Label("Storage", systemImage: "internaldrive") }
-                .tag(VaultTab.storage)
-
-            NavigationStack { SettingsScreen(library: library, theme: $theme, visualTheme: $visualTheme).navigationTitle("Settings") }
-                .tabItem { Label("Settings", systemImage: "gearshape") }
-                .tag(VaultTab.settings)
         }
         .tint(accentColor)
         .preferredColorScheme(scheme)
@@ -109,6 +142,21 @@ struct ContentView: View {
                     Spacer()
                 }.padding(24).navigationTitle("Crash Report").navigationBarTitleDisplayMode(.inline)
             }
+        }
+    }
+
+    @ViewBuilder
+    private var menuPage: some View {
+        switch tab {
+        case .library:
+            libraryScreen.navigationTitle("Discover")
+        case .zipValidator:
+            ZIPValidatorScreen(library: library).navigationTitle("ZIP Validator")
+        case .storage:
+            InternalStorageScreen(library: library).navigationTitle("Storage")
+        case .settings:
+            SettingsScreen(library: library, theme: $theme, visualTheme: $visualTheme, navigationStyle: $navigationStyle)
+                .navigationTitle("Settings")
         }
     }
 
@@ -636,8 +684,18 @@ private struct SettingsScreen: View {
     @ObservedObject var library: SteamLibraryViewModel
     @Binding var theme: String
     @Binding var visualTheme: String
+    @Binding var navigationStyle: String
     var body: some View {
         List {
+            Section("Navigation") {
+                Picker("Navigation Style", selection: $navigationStyle) {
+                    Text("Tab Bar").tag("Tabs")
+                    Text("Dropdown Menu").tag("Menu")
+                }
+                .pickerStyle(.menu)
+                Text("Choose the familiar bottom tab bar or a compact three-line menu in the top-left corner to switch between pages.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
             Section("Appearance") {
                 Picker("Appearance", selection: $theme) {
                     ForEach(VaultTheme.allCases) { option in Text(option.rawValue).tag(option.rawValue) }
@@ -819,6 +877,7 @@ private struct InternalStorageScreen: View {
         }
         UserDefaults.standard.set("System", forKey: "steamvault.appearance")
         UserDefaults.standard.set(VaultVisualTheme.steam.rawValue, forKey: "steamvault.visualTheme")
+        UserDefaults.standard.set("Tabs", forKey: "steamvault.navigationStyle")
         message = "SteamVault has been reset. The app remains installed."
         refreshStorage()
     }
