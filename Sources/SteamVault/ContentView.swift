@@ -805,7 +805,7 @@ private struct GameFilesBrowserScreen: View {
         }
         .overlay {
             if isExporting {
-                ProgressView("Preparing ZIP…")
+                ProgressView("Creating and verifying ZIP…")
                     .padding(20)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
             }
