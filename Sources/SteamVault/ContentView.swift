@@ -856,6 +856,7 @@ private struct GameFilesBrowserScreen: View {
             }
         }
         .sheet(isPresented: $showingPicker, onDismiss: {
+            SteamLog.event(code: "EXPORT-003", message: "Game export document picker dismissed")
             if let archiveURL { try? FileManager.default.removeItem(at: archiveURL) }
             archiveURL = nil
         }) {
@@ -917,6 +918,7 @@ private struct GameFilesBrowserScreen: View {
 
     private func exportSelectedFolder() {
         guard let selectedFolder else { return }
+        SteamLog.event(code: "EXPORT-001", message: "Game folder export requested")
         isExporting = true
         exportPhase = "Scanning files…"
         exportFraction = 0
@@ -932,11 +934,13 @@ private struct GameFilesBrowserScreen: View {
                         }
                     }
                 }.value
+                SteamLog.event(code: "EXPORT-002", message: "Verified ZIP ready; presenting iOS export picker")
                 archiveURL = destination
                 isSelecting = false
                 self.selectedFolder = nil
                 showingPicker = true
             } catch {
+                SteamLog.event(code: "EXPORT-099", severity: .error, message: "Game folder export failed", details: error.localizedDescription)
                 exportError = error.localizedDescription
             }
             isExporting = false
@@ -1137,6 +1141,7 @@ private struct DiagnosticsLogScreen: View {
             Section("Export Logs") {
                 exportRow("Steam Login", fileName: "SteamLogin-log.txt", icon: "person.badge.key")
                 exportRow("Game Downloads", fileName: "GameDownload-log.txt", icon: "arrow.down.circle")
+                exportRow("Game Exports", fileName: "GameExport-log.txt", icon: "archivebox")
                 exportRow("SteamVault App", fileName: "SteamVault-log.txt", icon: "app")
             }
             Section("SteamVault App Log") {
