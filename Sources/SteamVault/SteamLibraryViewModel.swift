@@ -17,6 +17,7 @@ final class SteamLibraryViewModel: ObservableObject {
     @Published private(set) var isDownloadPaused = false
     @Published private(set) var isDownloadCompleted = false
     @Published private(set) var verificationMessage: String?
+    @Published private(set) var downloadFailureReport: String?
 
     private var session: SteamSession?
     private var fetcher: SteamLibraryFetcher?
@@ -96,6 +97,7 @@ final class SteamLibraryViewModel: ObservableObject {
         if lastDownloadAppID != appID { downloadProgress = SteamDownloadProgress() }
         isDownloadCompleted = false
         verificationMessage = nil
+        downloadFailureReport = nil
         activeDownloadAppID = appID
         lastDownloadAppID = appID
         isDownloadPaused = false
@@ -193,8 +195,20 @@ final class SteamLibraryViewModel: ObservableObject {
         } catch {
             isDownloadCompleted = false
             isDownloadPaused = false
+            let reason = SteamSignIn.reason(error)
+            let errorID = SteamSignIn.errorID(error)
+            let progress = downloadProgress
+            downloadFailureReport = """
+            STEAMVAULT DOWNLOAD FAILURE
+            App ID: \(appID)
+            Error ID: \(errorID)
+            Reason: \(reason)
+            Progress: \(progress?.doneBytes ?? 0) / \(progress?.totalBytes ?? 0) bytes
+            Timestamp: \(ISO8601DateFormatter().string(from: Date()))
+            Resume: Completed chunks are retained; retrying will resume verified work.
+            """
             downloadStatus = "Download failed: \(SteamSignIn.message(error))"
-            SteamLog.event(code: "DL-001", severity: .error, message: "Download failed", details: "appID=\(appID); errorID=\(SteamSignIn.errorID(error)); reason=\(SteamSignIn.reason(error))")
+            SteamLog.event(code: "DL-001", severity: .error, message: "Download failed", details: downloadFailureReport ?? reason)
         }
     }
 
@@ -328,6 +342,12 @@ final class SteamLibraryViewModel: ObservableObject {
         isDownloadPaused = false
         isDownloadCompleted = false
         verificationMessage = nil
+        downloadFailureReport = nil
+    }
+
+    func retryFailedDownload() {
+        guard let appID = lastDownloadAppID, activeDownloadAppID == nil else { return }
+        startDownload(appID: appID)
     }
 
     private func connectedFetcher() async throws -> SteamLibraryFetcher {
