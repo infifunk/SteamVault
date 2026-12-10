@@ -153,7 +153,10 @@ final class DepotDownloader {
             let checks = try await Task.detached(priority:.userInitiated) {
                 try SteamArchiveReader.verify(entry, archive: archive, chunks: file.chunks)
             }.value
-            if !checks.isEmpty && checks.allSatisfy({ $0 }) {
+            let fileMatches = file.size == 0
+                ? entry.uncompressedSize == 0 && checks.isEmpty
+                : !checks.isEmpty && checks.allSatisfy({ $0 })
+            if fileMatches {
                 matched += 1; matchedNames.append(relative)
             } else {
                 corrupted += 1; corruptedNames.append(relative)
