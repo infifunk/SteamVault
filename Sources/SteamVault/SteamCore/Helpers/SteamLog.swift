@@ -46,7 +46,17 @@ enum SteamLog {
                 }
             } catch { logger.error("Could not persist diagnostics: \(error.localizedDescription, privacy: .public)") }
         }
-        logger.log(level: severity == .error ? .error : (severity == .warning ? .default : .info), "\(line, privacy: .private)")
+
+        switch severity {
+        case .debug:
+            logger.debug("\(line, privacy: .private)")
+        case .info:
+            logger.info("\(line, privacy: .private)")
+        case .warning:
+            logger.warning("\(line, privacy: .private)")
+        case .error:
+            logger.error("\(line, privacy: .private)")
+        }
     }
     static func readLogs() -> String {
         guard let directory else { return "No diagnostic logs are available." }
