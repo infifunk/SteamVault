@@ -137,7 +137,7 @@ struct ContentView: View {
             Button("Export Crash Log") { showCrashExport = true }
             Button("Later", role: .cancel) {}
         } message: {
-            Text("SteamVault saved an SVcrash-log.txt report. Export it to share the diagnostic details.")
+            Text("SteamVault saved an SVcrash-log.txt report. Export it to share the diagnostic details. To resume an interrupted ZIP, select the same game folder in Storage and choose Export again; SteamVault will continue from the last verified file.")
         }
         .sheet(isPresented: $showCrashExport) {
             NavigationStack {
