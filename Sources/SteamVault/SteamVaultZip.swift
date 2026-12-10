@@ -340,9 +340,12 @@ enum SteamVaultZip {
                                            total: max(totalBytes, 1), completedFiles: verifiedFiles,
                                            totalFiles: expectedFiles, currentFile: ""))
         } catch {
-            SteamLog.event(code: "ZIP-099", severity: .error, message: "Game export ZIP creation or verification failed", details: error.localizedDescription)
-            try? fm.removeItem(at: destination)
-            try? fm.removeItem(at: journalURL)
+            SteamLog.event(code: "ZIP-099", severity: .error,
+                message: "Game export ZIP creation or verification failed; last complete-file checkpoint retained",
+                details: error.localizedDescription)
+            SteamLog.flush()
+            // Keep the partial archive and its last durable file-boundary journal.
+            // A retry will truncate any incomplete tail and continue safely.
             throw error
         }
     }
