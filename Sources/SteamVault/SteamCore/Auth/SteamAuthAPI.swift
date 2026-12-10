@@ -39,12 +39,23 @@ enum SteamAuthAPI {
         request.timeoutInterval = 20
         request.cachePolicy = .reloadIgnoringLocalCacheData
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response): (Data, URLResponse)
+        do {
+            (data, response) = try await URLSession.shared.data(for: request)
+        } catch {
+            let ns = error as NSError
+            let code = (error as? URLError)?.code.rawValue ?? ns.code
+            let eventCode = code == URLError.notConnectedToInternet.rawValue ? "NET-001" : (code == URLError.timedOut.rawValue ? "NET-003" : "NET-002")
+            SteamLog.event(code: eventCode, severity: .error, message: "Steam authentication request failed", details: "stage=\(method); domain=\(ns.domain); code=\(code)")
+            throw error
+        }
         guard let http = response as? HTTPURLResponse else {
             throw SteamError.authenticationFailed("Steam did not respond. Check your internet connection.")
         }
+        SteamLog.event(code: "AUTH-007", severity: http.statusCode == 200 ? .debug : .warning, message: "Steam authentication HTTP response", details: "stage=\(method); status=\(http.statusCode)")
         if http.statusCode == 429 { throw SteamError.rateLimited }
         guard http.statusCode == 200 else {
+            SteamLog.event(code: "AUTH-008", severity: .error, message: "Steam authentication returned an HTTP error", details: "stage=\(method); status=\(http.statusCode)")
             throw SteamError.authenticationFailed("Steam sign-in is unavailable right now (HTTP \(http.statusCode)).")
         }
         if let text = http.value(forHTTPHeaderField: "x-eresult"), let code = UInt32(text), code != 1 {
