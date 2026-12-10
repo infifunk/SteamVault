@@ -394,19 +394,23 @@ final class SteamLibraryViewModel: ObservableObject {
                 throw SteamArchiveValidationError.malformed("Could not identify this ZIP as a game in your signed-in Steam library. Keep the game's folder name in the ZIP.")
             }
 
-            // Local comparison is independent of Steam sign-in and depot availability.
-            guard let installedRoot = gameRootURL(appID: detected.appID),
-                  FileManager.default.fileExists(atPath: installedRoot.path) else {
+            // Local comparison is independent of Steam depot verification.
+            if let installedRoot = gameRootURL(appID: detected.appID),
+               FileManager.default.fileExists(atPath: installedRoot.path) {
+                do {
+                    let localReport = try await Task.detached(priority: .userInitiated) {
+                        try LocalArchiveValidator.verify(archive: url, entries: entries,
+                            installedRoot: installedRoot, appID: detected.appID, gameName: detected.name)
+                    }.value
+                    localArchiveVerificationReport = localReport
+                    SteamLog.event(code: "ZIP-LOCAL", message: "Installed-file archive comparison completed",
+                        details: "appID=\(localReport.appID); matched=\(localReport.matched); missing=\(localReport.missing); corrupted=\(localReport.corrupted); unexpected=\(localReport.unexpected)")
+                } catch {
+                    localArchiveVerificationError = error.localizedDescription
+                }
+            } else {
                 localArchiveVerificationError = "This game is not installed in SteamVault Storage. Download it before using local comparison."
-                throw SteamArchiveValidationError.malformed(localArchiveVerificationError ?? "Installed game not found.")
             }
-            let localReport = try await Task.detached(priority: .userInitiated) {
-                try LocalArchiveValidator.verify(archive: url, entries: entries,
-                    installedRoot: installedRoot, appID: detected.appID, gameName: detected.name)
-            }.value
-            localArchiveVerificationReport = localReport
-            SteamLog.event(code: "ZIP-LOCAL", message: "Installed-file archive comparison completed",
-                details: "appID=\(localReport.appID); matched=\(localReport.matched); missing=\(localReport.missing); corrupted=\(localReport.corrupted); unexpected=\(localReport.unexpected)")
 
             // Steam manifest verification remains a separate, independent result.
             do {
