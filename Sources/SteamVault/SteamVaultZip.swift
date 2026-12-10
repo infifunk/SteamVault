@@ -149,7 +149,7 @@ enum SteamVaultZip {
                 var record = Data()
                 record.u32(0x02014b50)
                 record.u16(45); record.u16(45)
-                record.u16(0x0800); record.u16(0)
+                record.u16(entry.isDirectory ? 0x0800 : 0x0808); record.u16(0)
                 record.u16(0); record.u16(0)
                 record.u32(entry.crc)
                 record.u32(UInt32.max); record.u32(UInt32.max)
@@ -271,8 +271,8 @@ enum SteamVaultZip {
             let localExtra = try readExact(archiveHandle, count: localExtraLength)
             let hasDescriptor = !entry.isDirectory
             guard local.u32(at: 0) == 0x04034b50,
-                  local.u16(at: 6) == 0x0800,
-                  local.u16(at: 8) == (hasDescriptor ? 0x0808 : 0x0800),
+                  local.u16(at: 6) == (hasDescriptor ? 0x0808 : 0x0800),
+                  local.u16(at: 8) == 0,
                   local.u32(at: 14) == 0,
                   localName == entry.name,
                   localExtra.u16(at: 0) == 0x0001,
