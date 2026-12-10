@@ -1315,7 +1315,7 @@ private struct ZIPValidatorScreen: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Image(systemName: "checkmark.seal").font(.system(size: 38)).foregroundStyle(.blue)
                     Text("Verify ZIP Against Steam").font(.title2.bold())
-                    Text("Select the game, then choose its ZIP. SteamVault checks the extracted files against the current Steam depot manifests using Steam's SHA-1 chunk records. This is read-only: it will not repair, download, or modify the archive.")
+                    Text("Select the game, then choose its ZIP. SteamVault checks the extracted files against the current Steam depot manifests using Steam's SHA-1 chunk records. This is read-only: it will not repair, download, or modify the archive. SteamVault Store-mode ZIP exports are supported; compressed ZIP entries currently return INCOMPLETE rather than a false PASS.")
                         .font(.footnote).foregroundStyle(.secondary)
                     if library.libraryApps.isEmpty {
                         Text("Sign in to Steam and refresh your library before validating.")
