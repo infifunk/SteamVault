@@ -83,27 +83,19 @@ enum SteamVaultZip {
                     throw SteamVaultZipError.unreadableFile(url.lastPathComponent)
                 }
 
-                let size: UInt64
-                let crc: UInt32
-                if isDirectory {
-                    size = 0
-                    crc = 0
-                } else {
-                    (size, crc) = try measure(url)
-                }
-
                 let localOffset = offset
+                let usesDataDescriptor = !isDirectory
                 var extra = Data()
                 extra.u16(0x0001); extra.u16(16)
-                extra.u64(size); extra.u64(size)
+                extra.u64(0); extra.u64(0)
 
                 var header = Data()
                 header.u32(0x04034b50)
                 header.u16(45)
-                header.u16(0x0800)
+                header.u16(usesDataDescriptor ? 0x0808 : 0x0800)
                 header.u16(0)
                 header.u16(0); header.u16(0)
-                header.u32(crc)
+                header.u32(0)
                 header.u32(UInt32.max); header.u32(UInt32.max)
                 header.u16(UInt16(name.count)); header.u16(UInt16(extra.count))
                 header.append(name); header.append(extra)
@@ -111,17 +103,27 @@ enum SteamVaultZip {
                 offset += UInt64(header.count)
                 let dataOffset = offset
 
+                var size: UInt64 = 0
+                var crc: UInt32 = 0
                 if !isDirectory {
-                    try copyFile(url, to: output)
+                    // Calculate source CRC while copying, avoiding a separate
+                    // full read of every source file before it is archived.
+                    (size, crc) = try copyFile(url, to: output)
                     offset += size
 
-                    // Read the just-written entry back through the same file
-                    // handle. A disk sync is not needed for same-handle readback
-                    // and would force a storage flush for every file.
+                    // Verify the actual archived bytes before proceeding.
                     let archivedCRC = try checksum(handle: output, offset: dataOffset, size: size)
                     guard archivedCRC == crc else {
                         throw SteamVaultZipError.verificationFailed(url.lastPathComponent)
                     }
+
+                    var descriptor = Data()
+                    descriptor.u32(0x08074b50)
+                    descriptor.u32(crc)
+                    descriptor.u64(size)
+                    descriptor.u64(size)
+                    try output.write(contentsOf: descriptor)
+                    offset += UInt64(descriptor.count)
                     try output.seek(toOffset: offset)
 
                     processedBytes += Int64(size)
@@ -130,7 +132,7 @@ enum SteamVaultZip {
                                                    total: max(totalBytes, 1)))
                     if verifiedFiles % 100 == 0 {
                         SteamLog.event(code: "ZIP-VERIFY", message: "Individual ZIP file checksums verified",
-                                       details: "entries=\(verifiedFiles), verified_bytes=\(processedBytes), last_file=\(url.lastPathComponent)")
+                                       details: "entries=\\(verifiedFiles), verified_bytes=\\(processedBytes), last_file=\\(url.lastPathComponent)")
                     }
                 }
 
@@ -200,22 +202,6 @@ enum SteamVaultZip {
         }
     }
 
-    private static func measure(_ url: URL) throws -> (UInt64, UInt32) {
-        let input: FileHandle
-        do { input = try FileHandle(forReadingFrom: url) }
-        catch { throw SteamVaultZipError.unreadableFile(url.lastPathComponent) }
-        defer { try? input.close() }
-        var total: UInt64 = 0
-        var crc: UInt32 = 0xFFFFFFFF
-        while true {
-            let data = try input.read(upToCount: chunkSize) ?? Data()
-            if data.isEmpty { break }
-            total += UInt64(data.count)
-            crc = updateCRC(crc, with: data)
-        }
-        return (total, crc ^ 0xFFFFFFFF)
-    }
-
     private static func checksum(handle: FileHandle, offset: UInt64, size: UInt64) throws -> UInt32 {
         try handle.seek(toOffset: offset)
         var remaining = size
@@ -229,16 +215,21 @@ enum SteamVaultZip {
         return crc ^ 0xFFFFFFFF
     }
 
-    private static func copyFile(_ url: URL, to output: FileHandle) throws {
+    private static func copyFile(_ url: URL, to output: FileHandle) throws -> (UInt64, UInt32) {
         let input: FileHandle
         do { input = try FileHandle(forReadingFrom: url) }
         catch { throw SteamVaultZipError.unreadableFile(url.lastPathComponent) }
         defer { try? input.close() }
+        var total: UInt64 = 0
+        var crc: UInt32 = 0xFFFFFFFF
         while true {
             let data = try input.read(upToCount: chunkSize) ?? Data()
             if data.isEmpty { break }
             try output.write(contentsOf: data)
+            total += UInt64(data.count)
+            crc = updateCRC(crc, with: data)
         }
+        return (total, crc ^ 0xFFFFFFFF)
     }
 
     private static func verify(entries: [Entry], archive: URL,
@@ -278,14 +269,27 @@ enum SteamVaultZip {
             let localExtraLength = Int(local.u16(at: 28))
             let localName = try readExact(archiveHandle, count: localNameLength)
             let localExtra = try readExact(archiveHandle, count: localExtraLength)
+            let hasDescriptor = !entry.isDirectory
             guard local.u32(at: 0) == 0x04034b50,
-                  local.u16(at: 8) == 0,
-                  local.u32(at: 14) == entry.crc,
+                  local.u16(at: 6) == 0x0800,
+                  local.u16(at: 8) == (hasDescriptor ? 0x0808 : 0x0800),
+                  local.u32(at: 14) == 0,
                   localName == entry.name,
                   localExtra.u16(at: 0) == 0x0001,
-                  localExtra.u64(at: 4) == entry.size,
-                  localExtra.u64(at: 12) == entry.size else {
+                  localExtra.u16(at: 2) == 16,
+                  localExtra.u64(at: 4) == 0,
+                  localExtra.u64(at: 12) == 0 else {
                 throw SteamVaultZipError.verificationFailed(String(data: entry.name, encoding: .utf8) ?? "local header")
+            }
+            if hasDescriptor {
+                try archiveHandle.seek(toOffset: entry.dataOffset + entry.size)
+                let descriptor = try readExact(archiveHandle, count: 24)
+                guard descriptor.u32(at: 0) == 0x08074b50,
+                      descriptor.u32(at: 4) == entry.crc,
+                      descriptor.u64(at: 8) == entry.size,
+                      descriptor.u64(at: 16) == entry.size else {
+                    throw SteamVaultZipError.verificationFailed(String(data: entry.name, encoding: .utf8) ?? "data descriptor")
+                }
             }
             try archiveHandle.seek(toOffset: saved)
 
