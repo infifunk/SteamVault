@@ -20,7 +20,9 @@ enum SteamVaultZip {
     private struct Entry {
         let name: Data
         let crc: UInt32
+        let compressedSize: UInt32
         let size: UInt32
+        let method: UInt16
         let offset: UInt32
         let isDirectory: Bool
     }
@@ -49,42 +51,56 @@ enum SteamVaultZip {
             guard size64 <= UInt64(UInt32.max) else { throw SteamVaultZipError.fileTooLarge(url.lastPathComponent) }
             guard offset <= UInt64(UInt32.max) else { throw SteamVaultZipError.archiveTooLarge }
 
-            let crc = isDirectory ? UInt32(0) : try checksum(of: url)
-            let size = UInt32(size64)
             let localOffset = UInt32(offset)
             var header = Data()
-            header.u32(0x04034b50); header.u16(20); header.u16(0x0800); header.u16(0)
-            header.u16(0); header.u16(0); header.u32(crc); header.u32(size); header.u32(size)
+            header.u32(0x04034b50); header.u16(20)
+            header.u16(isDirectory ? 0x0800 : 0x0808)
+            header.u16(isDirectory ? 0 : 8)
+            header.u16(0); header.u16(0)
+            header.u32(0); header.u32(0); header.u32(0)
             header.u16(UInt16(name.count)); header.u16(0); header.append(name)
             try output.write(contentsOf: header)
             offset += UInt64(header.count)
 
-            if !isDirectory {
-                let input: FileHandle
-                do { input = try FileHandle(forReadingFrom: url) }
-                catch { throw SteamVaultZipError.unreadableFile(url.lastPathComponent) }
-                do {
-                    while true {
-                        let chunk = try input.read(upToCount: 1_048_576) ?? Data()
-                        if chunk.isEmpty { break }
-                        try output.write(contentsOf: chunk)
-                        offset += UInt64(chunk.count)
-                        guard offset <= UInt64(UInt32.max) else { throw SteamVaultZipError.archiveTooLarge }
+            let crc: UInt32
+            let size: UInt32
+            let compressedSize: UInt32
+            let method: UInt16
+            if isDirectory {
+                crc = 0; size = 0; compressedSize = 0; method = 0
+            } else {
+                var crcValue: UInt32 = 0
+                var sizeValue: UInt32 = 0
+                var compressedValue: UInt32 = 0
+                let result = url.path.withCString { inputPath in
+                    destination.path.withCString { archivePath in
+                        sv_zip_deflate_append(inputPath, archivePath, &crcValue, &sizeValue, &compressedValue)
                     }
-                    try input.close()
-                } catch {
-                    try? input.close()
-                    throw error
                 }
+                guard result == 0 else {
+                    throw result == -5 ? SteamVaultZipError.archiveTooLarge : SteamVaultZipError.unreadableFile(url.lastPathComponent)
+                }
+                crc = crcValue
+                size = sizeValue
+                compressedSize = compressedValue
+                method = 8
+                offset += UInt64(compressedSize)
+                guard offset <= UInt64(UInt32.max) else { throw SteamVaultZipError.archiveTooLarge }
+                var descriptor = Data()
+                descriptor.u32(0x08074b50); descriptor.u32(crc)
+                descriptor.u32(compressedSize); descriptor.u32(size)
+                try output.write(contentsOf: descriptor)
+                offset += UInt64(descriptor.count)
             }
-            entries.append(Entry(name: name, crc: crc, size: size, offset: localOffset, isDirectory: isDirectory))
+            entries.append(Entry(name: name, crc: crc, compressedSize: compressedSize,
+                                 size: size, method: method, offset: localOffset, isDirectory: isDirectory))
         }
 
         let centralOffset = offset
         var central = Data()
         for entry in entries {
-            central.u32(0x02014b50); central.u16(20); central.u16(20); central.u16(0x0800); central.u16(0)
-            central.u16(0); central.u16(0); central.u32(entry.crc); central.u32(entry.size); central.u32(entry.size)
+            central.u32(0x02014b50); central.u16(20); central.u16(20); central.u16(entry.isDirectory ? 0x0800 : 0x0808); central.u16(entry.method)
+            central.u16(0); central.u16(0); central.u32(entry.crc); central.u32(entry.compressedSize); central.u32(entry.size)
             central.u16(UInt16(entry.name.count)); central.u16(0); central.u16(0); central.u16(0); central.u16(0)
             central.u32(entry.isDirectory ? 0x10 : 0); central.u32(entry.offset); central.append(entry.name)
         }
