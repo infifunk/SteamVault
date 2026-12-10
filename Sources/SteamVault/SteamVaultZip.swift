@@ -377,7 +377,8 @@ enum SteamVaultZip {
                 let sourceURL = root.appendingPathComponent(relative)
                 let values = try sourceURL.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
                 guard values.isDirectory != true,
-                      UInt64(values.fileSize ?? -1) == entry.size else { return false }
+                      let fileSize = values.fileSize,
+                      UInt64(fileSize) == entry.size else { return false }
                 let sourceHandle = try FileHandle(forReadingFrom: sourceURL)
                 let sourceChecksum: (crc: UInt32, sha256: String)
                 do {
