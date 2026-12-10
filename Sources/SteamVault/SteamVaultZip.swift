@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 struct SteamVaultZipProgress: Sendable {
     let phase: String
@@ -32,6 +33,7 @@ enum SteamVaultZip {
     private struct Entry {
         let name: Data
         let crc: UInt32
+        let sha256: String
         let size: UInt64
         let localOffset: UInt64
         let dataOffset: UInt64
@@ -122,12 +124,14 @@ enum SteamVaultZip {
                 if !isDirectory {
                     // Calculate source CRC while copying, avoiding a separate
                     // full read of every source file before it is archived.
-                    (size, crc) = try copyFile(url, to: output)
+                    let copied = try copyFile(url, to: output)
+                    size = copied.size
+                    crc = copied.crc
                     offset += size
 
                     // Verify the actual archived bytes before proceeding.
-                    let archivedCRC = try checksum(handle: output, offset: dataOffset, size: size)
-                    guard archivedCRC == crc else {
+                    let archived = try checksum(handle: output, offset: dataOffset, size: size)
+                    guard archived.crc == crc, archived.sha256 == copied.sha256 else {
                         throw SteamVaultZipError.verificationFailed(url.lastPathComponent)
                     }
 
@@ -152,7 +156,7 @@ enum SteamVaultZip {
                     }
                 }
 
-                entries.append(Entry(name: name, crc: crc, size: size,
+                entries.append(Entry(name: name, crc: crc, sha256: isDirectory ? "" : copied.sha256, size: size,
                     localOffset: localOffset, dataOffset: dataOffset, isDirectory: isDirectory))
             }
 
@@ -223,34 +227,40 @@ enum SteamVaultZip {
         }
     }
 
-    private static func checksum(handle: FileHandle, offset: UInt64, size: UInt64) throws -> UInt32 {
+    private static func checksum(handle: FileHandle, offset: UInt64, size: UInt64) throws -> (crc: UInt32, sha256: String) {
         try handle.seek(toOffset: offset)
         var remaining = size
         var crc: UInt32 = 0xFFFFFFFF
+        var hasher = SHA256()
         while remaining > 0 {
             let count = Int(min(UInt64(chunkSize), remaining))
             let data = try readExact(handle, count: count)
             crc = updateCRC(crc, with: data)
+            hasher.update(data: data)
             remaining -= UInt64(count)
         }
-        return crc ^ 0xFFFFFFFF
+        let digest = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        return (crc ^ 0xFFFFFFFF, digest)
     }
 
-    private static func copyFile(_ url: URL, to output: FileHandle) throws -> (UInt64, UInt32) {
+    private static func copyFile(_ url: URL, to output: FileHandle) throws -> (size: UInt64, crc: UInt32, sha256: String) {
         let input: FileHandle
         do { input = try FileHandle(forReadingFrom: url) }
         catch { throw SteamVaultZipError.unreadableFile(url.lastPathComponent) }
         defer { try? input.close() }
         var total: UInt64 = 0
         var crc: UInt32 = 0xFFFFFFFF
+        var hasher = SHA256()
         while true {
             let data = try input.read(upToCount: chunkSize) ?? Data()
             if data.isEmpty { break }
             try output.write(contentsOf: data)
             total += UInt64(data.count)
             crc = updateCRC(crc, with: data)
+            hasher.update(data: data)
         }
-        return (total, crc ^ 0xFFFFFFFF)
+        let digest = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        return (total, crc ^ 0xFFFFFFFF, digest)
     }
 
     private static func verify(entries: [Entry], archive: URL,
