@@ -795,7 +795,7 @@ private struct GameFilesBrowserScreen: View {
                                     NavigationLink {
                                         FileBrowserDirectoryView(directoryURL: entry, title: entry.lastPathComponent, refreshID: refreshID)
                                     } label: {
-                                        FileBrowserEntryRow(url: entry, isDirectory: true, size: directorySize(entry))
+                                        FileBrowserEntryRow(url: entry, isDirectory: true, size: folderSizes[entry.path] ?? 0)
                                     }
                                 }
                             } else if !isSelecting {
