@@ -116,6 +116,7 @@ final class DownloadBackgroundService {
                 MainActor.assumeIsolated {
                     guard let self, self.isActive else { return }
                     SteamLog.event("[bg-download] continued-processing task expired; pausing download")
+                    self.continuedTask?.setTaskCompleted(success: false)
                     self.continuedTask = nil
                     self.stopSilentAudio()
                     self.isActive = false
