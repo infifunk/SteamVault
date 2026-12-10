@@ -84,16 +84,18 @@ enum SteamLog {
         if !FileManager.default.fileExists(atPath: file.path) {
             FileManager.default.createFile(atPath: file.path, contents: nil)
         }
-        let handle = try FileHandle(forWritingTo: file)
-        defer { try? handle.close() }
-        try handle.seekToEnd()
-        try handle.write(contentsOf: Data((line + "\n").utf8))
+        do {
+            let handle = try FileHandle(forWritingTo: file)
+            try handle.seekToEnd()
+            try handle.write(contentsOf: Data((line + "\n").utf8))
+            try handle.synchronize()
+            try handle.close()
+        }
         let attributes = try? FileManager.default.attributesOfItem(atPath: file.path)
         if let size = attributes?[.size] as? NSNumber, size.intValue > 5_000_000 {
             let previous = file.appendingPathExtension("previous")
             try? FileManager.default.removeItem(at: previous)
-            try handle.synchronize()
-            try? FileManager.default.moveItem(at: file, to: previous)
+            try FileManager.default.moveItem(at: file, to: previous)
         }
     }
 
