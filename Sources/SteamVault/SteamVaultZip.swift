@@ -229,11 +229,13 @@ enum SteamVaultZip {
             }
             try archiveHandle.seek(toOffset: saved)
 
+            let centralCursor = try archiveHandle.offset()
             if let source = entry.source {
                 try verifyBytes(source: source, archive: archiveHandle,
                                 archiveOffset: entry.dataOffset, size: entry.size,
                                 name: String(data: entry.name, encoding: .utf8) ?? source.lastPathComponent)
             }
+            try archiveHandle.seek(toOffset: centralCursor)
         }
 
         let expectedCentralEnd = centralOffset + centralSize
