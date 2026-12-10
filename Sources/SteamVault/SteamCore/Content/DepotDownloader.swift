@@ -173,11 +173,16 @@ final class DepotDownloader {
             var path = entry.path.replacingOccurrences(of: "\\", with: "/")
             if !prefix.isEmpty, path.hasPrefix(prefix) { path.removeFirst(prefix.count) }
             var components = path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
-            if components.count >= 3,
+            if components.count >= 2,
                components[0].caseInsensitiveCompare("steamapps") == .orderedSame,
-               components[1].caseInsensitiveCompare("common") == .orderedSame,
-               components[2].lowercased() == installFolder {
-                components.removeFirst(3)
+               components[1].caseInsensitiveCompare("common") == .orderedSame {
+                components.removeFirst(2)
+                // The main game's install folder is the ZIP root for its
+                // depot files. Shared redistributables retain their own
+                // owner folder (for example "Steamworks Shared").
+                if let first = components.first, first.lowercased() == installFolder {
+                    components.removeFirst()
+                }
             }
             let normalizedPath = components.joined(separator: "/").lowercased()
             if !normalizedPath.isEmpty { archiveByPath[normalizedPath] = entry }
