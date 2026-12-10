@@ -38,6 +38,7 @@ struct ContentView: View {
     @AppStorage("steamvault.appearance") private var theme = VaultTheme.system.rawValue
     @AppStorage("steamvault.visualTheme") private var visualTheme = VaultVisualTheme.steam.rawValue
     @AppStorage("steamvault.navigationStyle") private var navigationStyle = "Tabs"
+    @AppStorage("steamvault.onboarding.completed") private var onboardingCompleted = false
     @Environment(\.colorScheme) private var colorScheme
     @State private var tab: VaultTab = .library
     @State private var search = ""
@@ -57,7 +58,17 @@ struct ContentView: View {
 
     var body: some View {
         Group {
-            if navigationStyle == "Menu" {
+            if !onboardingCompleted {
+                SteamVaultOnboardingView(
+                    appearance: $theme,
+                    visualTheme: $visualTheme,
+                    loggingEnabled: Binding(
+                        get: { SteamLog.isEnabled },
+                        set: { SteamLog.setEnabled($0) }
+                    ),
+                    onFinish: { onboardingCompleted = true }
+                )
+            } else if navigationStyle == "Menu" {
                 NavigationStack {
                     menuPage
                         .toolbar {
@@ -213,6 +224,184 @@ struct ContentView: View {
         .refreshable { await library.refresh() }
     }
 }
+
+
+private struct SteamVaultOnboardingView: View {
+    @Binding var appearance: String
+    @Binding var visualTheme: String
+    @Binding var loggingEnabled: Bool
+    let onFinish: () -> Void
+
+    @State private var page = 0
+    @Environment(\\.colorScheme) private var colorScheme
+
+    private var accent: Color {
+        let scheme = VaultTheme(rawValue: appearance)?.scheme ?? colorScheme
+        return (VaultVisualTheme(rawValue: visualTheme) ?? .steam).accent(for: scheme)
+    }
+
+    var body: some View {
+        ZStack {
+            SteamVaultBackdrop()
+            VStack(spacing: 0) {
+                HStack {
+                    Text("STEAMVAULT")
+                        .font(.caption.weight(.bold))
+                        .tracking(2.2)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(" \\(page + 1) OF 3")
+                        .font(.caption.monospaced().weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 26)
+                .padding(.top, 22)
+
+                HStack(spacing: 6) {
+                    ForEach(0..<3, id: \\.self) { index in
+                        Capsule()
+                            .fill(index <= page ? accent : Color.primary.opacity(0.12))
+                            .frame(height: 4)
+                    }
+                }
+                .padding(.horizontal, 26)
+                .padding(.top, 18)
+
+                Spacer(minLength: 24)
+
+                Group {
+                    if page == 0 { welcomePage }
+                    else if page == 1 { overviewPage }
+                    else { preferencesPage }
+                }
+                .padding(.horizontal, 26)
+                .frame(maxWidth: 520)
+                .frame(maxWidth: .infinity)
+
+                Spacer(minLength: 24)
+
+                HStack(spacing: 12) {
+                    if page > 0 {
+                        Button("Back") { withAnimation(.easeInOut(duration: 0.2)) { page -= 1 } }
+                            .buttonStyle(.bordered)
+                    }
+                    Button {
+                        if page < 2 {
+                            withAnimation(.easeInOut(duration: 0.25)) { page += 1 }
+                        } else {
+                            onFinish()
+                        }
+                    } label: {
+                        HStack {
+                            Text(page == 2 ? "Get Started" : "Next")
+                            Image(systemName: page == 2 ? "checkmark" : "arrow.right")
+                        }
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(accent)
+                }
+                .padding(.horizontal, 26)
+                .padding(.bottom, 26)
+                .frame(maxWidth: 520)
+            }
+        }
+        .tint(accent)
+        .preferredColorScheme(VaultTheme(rawValue: appearance)?.scheme)
+    }
+
+    private var welcomePage: some View {
+        VStack(spacing: 22) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 34, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .frame(width: 132, height: 132)
+                Image(systemName: "gamecontroller.fill")
+                    .font(.system(size: 62, weight: .medium))
+                    .foregroundStyle(accent)
+            }
+            Text("Welcome to SteamVault")
+                .font(.system(size: 34, weight: .bold, design: .rounded))
+                .multilineTextAlignment(.center)
+            Text("Your Steam library, downloads, and game files — organized in one place.")
+                .font(.title3)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var overviewPage: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            Text("A quick tour")
+                .font(.largeTitle.bold())
+            Text("Everything you need to manage your Steam game downloads.")
+                .font(.body)
+                .foregroundStyle(.secondary)
+            onboardingFeature("Library & Downloads", detail: "Connect Steam, browse your games and DLC, then download selected titles.", icon: "square.grid.2x2.fill")
+            onboardingFeature("ZIP Validator", detail: "Compare exported ZIP files with your installed files and Steam depot records.", icon: "checkmark.seal.fill")
+            onboardingFeature("Storage", detail: "Browse, manage, and export the game files stored on your device.", icon: "internaldrive.fill")
+            onboardingFeature("Diagnostics", detail: "Optional local logs can help troubleshoot sign-in, downloads, and verification.", icon: "doc.text.magnifyingglass")
+        }
+    }
+
+    private var preferencesPage: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            Text("Make it yours")
+                .font(.largeTitle.bold())
+            Text("Choose how SteamVault looks and whether it should keep diagnostic logs.")
+                .foregroundStyle(.secondary)
+
+            VStack(alignment: .leading, spacing: 12) {
+                Label("Visual theme", systemImage: "paintpalette.fill")
+                    .font(.headline)
+                Picker("Visual theme", selection: $visualTheme) {
+                    ForEach(VaultVisualTheme.allCases) { option in
+                        Text(option.rawValue).tag(option.rawValue)
+                    }
+                }
+                .pickerStyle(.menu)
+                Picker("Appearance", selection: $appearance) {
+                    ForEach(VaultTheme.allCases) { option in
+                        Text(option.rawValue).tag(option.rawValue)
+                    }
+                }
+                .pickerStyle(.segmented)
+            }
+            .padding(18)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+
+            VStack(alignment: .leading, spacing: 10) {
+                Toggle(isOn: $loggingEnabled) {
+                    Label("Diagnostic logging", systemImage: "doc.text.magnifyingglass")
+                        .font(.headline)
+                }
+                Text("When enabled, SteamVault saves local troubleshooting logs for sign-in, downloads, exports, and app events. Passwords and authentication tokens are not logged. You can change this later in Settings.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(18)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+        }
+    }
+
+    private func onboardingFeature(_ title: String, detail: String, icon: String) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: icon)
+                .font(.title2)
+                .foregroundStyle(accent)
+                .frame(width: 34)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.headline)
+                Text(detail).font(.subheadline).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
 
 private struct SteamVaultBackdrop: View {
     @Environment(\.colorScheme) private var colorScheme
