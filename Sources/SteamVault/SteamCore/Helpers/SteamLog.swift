@@ -3,7 +3,7 @@ import OSLog
 
 enum SteamLog {
     enum Severity: String { case debug = "DEBUG", info = "INFO", warning = "WARN", error = "ERROR" }
-    private enum LogStream { case app, login, downloads }
+    private enum LogStream { case app, login, downloads, exports }
 
     private static let enabledKey = "steamvault.diagnostics.enabled"
     private static let logger = Logger(subsystem: "com.infifunk.steamvault", category: "diagnostics")
@@ -58,6 +58,8 @@ enum SteamLog {
                     try append(line, to: directory.appendingPathComponent("SteamLogin-log.txt"))
                 case .downloads:
                     try append(line, to: directory.appendingPathComponent("GameDownload-log.txt"))
+                case .exports:
+                    try append(line, to: directory.appendingPathComponent("GameExport-log.txt"))
                 }
             } catch {
                 logger.error("Could not persist diagnostics: \(error.localizedDescription, privacy: .public)")
@@ -81,6 +83,9 @@ enum SteamLog {
             normalizedMessage.contains("steam sign-in") ||
             normalizedMessage.contains("steam login") {
             return .login
+        }
+        if normalizedCode.hasPrefix("ZIP-") || normalizedCode.hasPrefix("EXPORT-") {
+            return .exports
         }
         if normalizedCode.hasPrefix("DL-") ||
             ["[steam-depot]", "[steam-redist]", "[steam-dlc]", "[steam-lan]", "[steam-cdn]", "[steam-workshop]", "[steam-record]", "[steam-shared-record]"].contains(where: { normalizedMessage.contains($0) }) {
@@ -119,11 +124,17 @@ enum SteamLog {
     }
 
     static func readLogs() -> String {
-        queue.sync { readLogOnQueue(named: "SteamVault-log.txt") }
+        readLog(named: "SteamVault-log.txt")
+    }
+
+    static func readLog(named name: String) -> String {
+        let allowed = ["SteamLogin-log.txt", "GameDownload-log.txt", "GameExport-log.txt", "SteamVault-log.txt"]
+        guard allowed.contains(name) else { return "No diagnostic logs are available." }
+        return queue.sync { readLogOnQueue(named: name) }
     }
 
     static func exportURL(for name: String) -> URL? {
-        let allowed = ["SteamLogin-log.txt", "GameDownload-log.txt", "SteamVault-log.txt"]
+        let allowed = ["SteamLogin-log.txt", "GameDownload-log.txt", "GameExport-log.txt", "SteamVault-log.txt"]
         guard isEnabled, allowed.contains(name) else { return nil }
         return queue.sync {
             let contents = readLogOnQueue(named: name)
