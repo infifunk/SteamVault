@@ -720,6 +720,48 @@ private struct GameScreen: View {
     }
 }
 
+private struct ActiveDownloadBanner: View {
+    @ObservedObject var library: SteamLibraryViewModel
+
+    private var appID: UInt32? { library.activeDownloadAppID ?? library.lastDownloadAppID }
+    private var appTitle: String {
+        guard let appID else { return "Game download" }
+        return library.libraryApps.first(where: { $0.appID == appID })?.name ?? "App \(appID)"
+    }
+    private var progress: SteamDownloadProgress { library.downloadProgress ?? SteamDownloadProgress() }
+    private var percent: Int { Int((progress.fraction * 100).rounded()) }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 11).fill(Color.accentColor.opacity(0.14))
+                    .frame(width: 42, height: 42)
+                Image(systemName: library.isDownloadPaused ? "pause.fill" : "arrow.down.circle.fill")
+                    .font(.title3.weight(.semibold)).foregroundStyle(library.isDownloadPaused ? .orange : Color.accentColor)
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Text(appTitle).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Spacer()
+                    Text(library.isDownloadPaused ? "PAUSED" : "\(percent)%")
+                        .font(.caption2.weight(.bold)).foregroundStyle(library.isDownloadPaused ? .orange : .secondary)
+                        .monospacedDigit()
+                }
+                ProgressView(value: progress.fraction)
+                    .tint(library.isDownloadPaused ? .orange : Color.accentColor)
+                Text(library.isDownloadPaused ? "Tap to resume or review download" : "Download in progress · Tap for details")
+                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+        }
+        .padding(12)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.accentColor.opacity(0.16), lineWidth: 1))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(appTitle), \(library.isDownloadPaused ? "paused" : "downloading"), \(percent) percent. Open Downloads.")
+    }
+}
+
 private struct DownloadsScreen: View {
     @ObservedObject var library: SteamLibraryViewModel
     private var visibleAppID: UInt32? { library.activeDownloadAppID ?? library.lastDownloadAppID }
