@@ -11,6 +11,7 @@ final class DownloadBackgroundService {
     static let shared = DownloadBackgroundService()
 
     private let taskIdentifier = "com.github.infifunk.steamvault.download.queue"
+    @available(iOS 26.0, *)
     private var continuedTask: BGContinuedProcessingTask?
     private var registrationAttempted = false
     private var audioPlayer: AVAudioPlayer?
@@ -62,6 +63,7 @@ final class DownloadBackgroundService {
         postNotification(title: title, body: body)
     }
 
+    @available(iOS 26.0, *)
     private func submitContinuedTask() {
         guard !registrationAttempted else { return }
         registrationAttempted = true
@@ -172,7 +174,8 @@ final class DownloadBackgroundService {
     }
 
     private func stopSilentAudio() {
-        audioPlayer?.stop()
+        guard let player = audioPlayer else { return }
+        player.stop()
         audioPlayer = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
