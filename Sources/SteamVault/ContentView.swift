@@ -445,6 +445,23 @@ private struct DownloadProgressCard: View {
             if let status = library.downloadStatus {
                 Text(status).font(.caption).foregroundStyle(.secondary)
             }
+            if let failure = library.downloadFailureReport {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("Download failure report", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption.weight(.semibold)).foregroundStyle(.orange)
+                    Text(failure).font(.system(.caption2, design: .monospaced))
+                        .textSelection(.enabled).lineLimit(7)
+                    HStack {
+                        ShareLink(item: failure) { Label("Share report", systemImage: "square.and.arrow.up") }
+                        Spacer()
+                        Button { library.retryFailedDownload() } label: {
+                            Label("Retry failed download", systemImage: "arrow.clockwise")
+                        }.disabled(library.activeDownloadAppID != nil)
+                    }.font(.caption)
+                }
+                .padding(10)
+                .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+            }
             HStack(spacing: 12) {
                 if library.isDownloadPaused {
                     Button { library.resumeDownload() } label: {
