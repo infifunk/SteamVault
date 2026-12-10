@@ -81,7 +81,8 @@ enum SteamSignIn {
         if let steam = error as? SteamError, let text = steam.errorDescription { return text }
         if let url = error as? URLError {
             switch url.code {
-            case .notConnectedToInternet, .networkConnectionLost: return "No internet connection. Connect and try again."
+            case .notConnectedToInternet: return "No internet connection. Connect and try again."
+            case .networkConnectionLost: return "The network connection was interrupted. Try signing in again."
             case .timedOut: return "Steam did not respond in time. Try again."
             default: return "A network error occurred (\(url.code.rawValue)). Try again."
             }
