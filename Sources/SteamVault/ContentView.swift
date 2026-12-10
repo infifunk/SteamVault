@@ -42,6 +42,7 @@ struct ContentView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var tab: VaultTab = .library
     @State private var search = ""
+    @FocusState private var isSearchFocused: Bool
     @State private var showCrashNotice = SVCrashLog.hasCrashLog
     @State private var showCrashExport = false
 
@@ -197,6 +198,18 @@ struct ContentView: View {
                         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                         TextField("Search games or App IDs", text: $search)
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
+                            .focused($isSearchFocused)
+                        if isSearchFocused {
+                            Button {
+                                isSearchFocused = false
+                            } label: {
+                                Text("Done")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Color.accentColor)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Close keyboard")
+                        }
                     }
                     .padding(.horizontal, 15).padding(.vertical, 12)
                     .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 16))
