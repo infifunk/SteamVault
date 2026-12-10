@@ -670,7 +670,7 @@ private struct InternalStorageScreen: View {
         library.resetInMemoryState()
         let fm = FileManager.default
         if let documentsURL, let items = try? fm.contentsOfDirectory(at: documentsURL, includingPropertiesForKeys: nil) {
-            for item in items { try? fm.removeItem(at: item) }
+            for item in items where item.lastPathComponent != "SVcrash-log.txt" && item.lastPathComponent != "SV-session-active.marker" { try? fm.removeItem(at: item) }
         }
         if let cacheURL, let items = try? fm.contentsOfDirectory(at: cacheURL, includingPropertiesForKeys: nil) {
             for item in items { try? fm.removeItem(at: item) }
@@ -842,8 +842,12 @@ private struct GameFilesBrowserScreen: View {
             if isExporting {
                 VStack(spacing: 12) {
                     Text(exportPhase).font(.headline)
-                    ProgressView(value: exportFraction)
-                        .progressViewStyle(.linear).frame(width: 230)
+                    if exportPhase == "Scanning files" {
+                        ProgressView().frame(width: 230)
+                    } else {
+                        ProgressView(value: exportFraction)
+                            .progressViewStyle(.linear).frame(width: 230)
+                    }
                     Text("\(Int(exportFraction * 100))%")
                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 }
