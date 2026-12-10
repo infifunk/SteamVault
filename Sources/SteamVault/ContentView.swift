@@ -1387,6 +1387,18 @@ private struct GameFilesBrowserScreen: View {
         return total
     }
 
+    private func countFiles(_ url: URL) -> Int {
+        guard let enumerator = FileManager.default.enumerator(at: url,
+            includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) else { return 0 }
+        var count = 0
+        while let item = enumerator.nextObject() as? URL {
+            if (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true {
+                count += 1
+            }
+        }
+        return count
+    }
+
     private func exportSelectedFolder() {
         guard let selectedFolder else { return }
         SteamLog.event(code: "EXPORT-001", message: "Game folder export requested")
@@ -1399,7 +1411,7 @@ private struct GameFilesBrowserScreen: View {
         let destination = FileManager.default.temporaryDirectory
             .appendingPathComponent(selectedFolder.lastPathComponent + ".zip")
         SVCrashLog.beginExport(folder: selectedFolder, destination: destination,
-            totalBytes: folderSize(selectedFolder), totalFiles: countFiles(selectedFolder))
+            totalBytes: directorySize(selectedFolder), totalFiles: countFiles(selectedFolder))
         SteamLog.flush()
         Task {
             do {
