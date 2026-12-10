@@ -14,6 +14,14 @@ enum SteamLog {
             .appendingPathComponent("Diagnostics", isDirectory: true)
     }
 
+    static func beginAppSession() {
+        guard isEnabled else { return }
+        queue.sync {
+            if let directory { try? FileManager.default.removeItem(at: directory) }
+        }
+        event(code: "SYS-002", message: "SteamVault app session started; previous session logs cleared")
+    }
+
     static func setEnabled(_ enabled: Bool) {
         UserDefaults.standard.set(enabled, forKey: enabledKey)
         if enabled { event(code: "SYS-001", message: "Diagnostic logging enabled") }
@@ -41,6 +49,7 @@ enum SteamLog {
             guard let directory else { return }
             do {
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                // The master log is the complete session timeline. Category logs are subsets.
                 try append(line, to: directory.appendingPathComponent("SteamVault-log.txt"))
                 switch stream {
                 case .app:
