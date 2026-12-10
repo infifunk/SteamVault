@@ -784,6 +784,8 @@ private struct GameFilesBrowserScreen: View {
     @State private var refreshID = UUID()
     @State private var entries: [URL] = []
     @State private var folderSizes: [String: Int64] = [:]
+    @State private var totalFileCount = 0
+    @State private var totalStorageBytes: Int64 = 0
     @State private var isSelecting = false
     @State private var selectedFolder: URL?
     @State private var isExporting = false
@@ -825,6 +827,10 @@ private struct GameFilesBrowserScreen: View {
         Group {
             if let rootURL {
                 List {
+                    Section {
+                        LabeledContent("Total files", value: totalFileCount.formatted())
+                        LabeledContent("Total storage", value: ByteCountFormatter.string(fromByteCount: totalStorageBytes, countStyle: .file))
+                    }
                     if entries.isEmpty {
                         ContentUnavailableView("No game folders", systemImage: "folder",
                                                description: Text("Downloaded game folders will appear here."))
@@ -981,7 +987,23 @@ private struct GameFilesBrowserScreen: View {
             for entry in loaded where (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
                 sizes[entry.path] = Self.directorySizeOnDisk(entry)
             }
-            await MainActor.run { folderSizes = sizes }
+            var fileCount = 0
+            var totalBytes: Int64 = 0
+            if let enumerator = FileManager.default.enumerator(at: rootURL,
+                includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey], options: [.skipsHiddenFiles]) {
+                for case let fileURL as URL in enumerator {
+                    let values = try? fileURL.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
+                    if values?.isDirectory != true {
+                        fileCount += 1
+                        totalBytes += Int64(values?.fileSize ?? 0)
+                    }
+                }
+            }
+            await MainActor.run {
+                folderSizes = sizes
+                totalFileCount = fileCount
+                totalStorageBytes = totalBytes
+            }
         }
     }
 
