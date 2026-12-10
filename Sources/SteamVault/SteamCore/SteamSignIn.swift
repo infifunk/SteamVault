@@ -77,33 +77,58 @@ enum SteamSignIn {
 
     // MARK: Messages
 
-    static func message(_ error: Error) -> String {
-        if let steam = error as? SteamError, let text = steam.errorDescription { return text }
+    /// Stable SteamVault-owned ID used for support searches and diagnostics.
+    static func errorID(_ error: Error) -> String {
+        if let steam = error as? SteamError { return steam.errorID }
         if let url = error as? URLError {
             switch url.code {
-            case .notConnectedToInternet: return "No internet connection. Connect and try again."
-            case .networkConnectionLost: return "The network connection was interrupted. Try signing in again."
-            case .timedOut: return "Steam did not respond in time. Try again."
-            default: return "A network error occurred (\(url.code.rawValue)). Try again."
+            case .notConnectedToInternet: return "SV-NET-006"
+            case .networkConnectionLost: return "SV-NET-007"
+            case .timedOut: return "SV-NET-001"
+            case .cannotFindHost, .dnsLookupFailed: return "SV-NET-008"
+            case .cannotConnectToHost: return "SV-NET-009"
+            case .secureConnectionFailed, .serverCertificateHasBadDate, .serverCertificateUntrusted,
+                 .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid:
+                return "SV-NET-010"
+            default: return "SV-NET-099"
             }
         }
-        return error.localizedDescription
+        return "SV-GEN-001"
     }
 
-    /// Short, credential-free reason for the log.
-    static func reason(_ error: Error) -> String {
-        switch error {
-        case SteamError.invalidCredentials: return "credentials"
-        case SteamError.rateLimited: return "rate-limited"
-        case SteamError.accountDisabled: return "disabled"
-        case SteamError.authSessionExpired: return "expired"
-        case SteamError.qrCodeExpired: return "qr-expired"
-        case SteamError.rsaKeyFetchFailed: return "rsa"
-        case SteamError.protobufError: return "protobuf"
-        case SteamError.authenticationFailed: return "refused"
-        case let url as URLError: return "url-\(url.code.rawValue)"
-        default: return String(describing: type(of: error))
+    static func message(_ error: Error) -> String {
+        let detail: String
+        if let steam = error as? SteamError, let text = steam.errorDescription {
+            detail = text
+        } else if let url = error as? URLError {
+            switch url.code {
+            case .notConnectedToInternet: detail = "No internet connection. Connect and try again."
+            case .networkConnectionLost: detail = "The network connection was interrupted. Try signing in again."
+            case .timedOut: detail = "Steam did not respond in time. Try again."
+            default: detail = "A network error occurred (\(url.code.rawValue)). Try again."
+            }
+        } else {
+            detail = error.localizedDescription
         }
+        return "[\(errorID(error))] \(detail)"
+    }
+
+    /// Short, credential-free reason for the log, including our searchable ID.
+    static func reason(_ error: Error) -> String {
+        let detail: String
+        switch error {
+        case SteamError.invalidCredentials: detail = "credentials"
+        case SteamError.rateLimited: detail = "rate-limited"
+        case SteamError.accountDisabled: detail = "disabled"
+        case SteamError.authSessionExpired: detail = "expired"
+        case SteamError.qrCodeExpired: detail = "qr-expired"
+        case SteamError.rsaKeyFetchFailed: detail = "rsa"
+        case SteamError.protobufError: detail = "protobuf"
+        case SteamError.authenticationFailed: detail = "refused"
+        case let url as URLError: detail = "url-\(url.code.rawValue)"
+        default: detail = String(describing: type(of: error))
+        }
+        return "\(errorID(error)) \(detail)"
     }
 }
 
