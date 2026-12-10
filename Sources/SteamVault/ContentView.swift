@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 // Version Identifier
 private let steamVaultDisplayVersion = "0.1.1"
@@ -1371,11 +1372,9 @@ private struct ZIPValidatorScreen: View {
             }
             try handle.seek(toOffset: 0)
             let signature = try handle.read(upToCount: 4) ?? Data()
-            guard signature.count == 4,
-                  signature[0] == 0x50, signature[1] == 0x4b,
-                  signature[2] == 0x03, signature[3] == 0x04
-                    || (signature.count == 4 && signature[0] == 0x50 && signature[1] == 0x4b
-                        && signature[2] == 0x05 && signature[3] == 0x06) else {
+            let isLocalFileHeader = signature == Data([0x50, 0x4b, 0x03, 0x04])
+            let isEmptyArchive = signature == Data([0x50, 0x4b, 0x05, 0x06])
+            guard isLocalFileHeader || isEmptyArchive else {
                 validationMessage = "The file does not begin with a recognized ZIP local-file or empty-archive signature."
                 return
             }
