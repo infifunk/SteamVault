@@ -29,6 +29,7 @@ struct SteamDownloadProgress: Equatable, Sendable {
     var checkDone: UInt64 = 0
     var checkTotal: UInt64 = 0
     var bytesPerSecond: Double = 0
+    var currentFile: String = ""
     /// Where chunks come from: the PC on this network (its host name) while
     /// it serves this download, nil for Steam's content servers only.
     var pcName: String?
@@ -295,6 +296,8 @@ final class DepotDownloader {
                     let item = work[next]; next += 1
                     let chunk = plan.manifest.files[item.file].chunks[item.chunk]
                     let path = paths[item.file]
+                    state.currentFile = URL(fileURLWithPath: path).lastPathComponent
+                    report(state)
                     group.addTask {
                         try await Self.fetchChunk(chunk, plan: plan, peer: peer, path: path, attempts: attempts, seed: item.file &+ item.chunk)
                         return (item.key, UInt64(chunk.compressedSize), false)
@@ -1444,6 +1447,8 @@ extension DepotDownloader {
                 let item = items[next]; next += 1
                 let chunk = plan.manifest.files[item.file].chunks[item.chunk]
                 let path = paths[item.file]
+                state.currentFile = URL(fileURLWithPath: path).lastPathComponent
+                report(state)
                 group.addTask {
                     try await Self.fetchChunk(chunk, plan: plan, path: path, attempts: attempts, seed: item.file &+ item.chunk)
                     return (item.key, UInt64(chunk.compressedSize))
