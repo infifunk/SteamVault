@@ -765,6 +765,9 @@ private struct GameFilesBrowserScreen: View {
     @State private var exportError: String?
     @State private var exportPhase = "Preparing…"
     @State private var exportFraction = 0.0
+    @State private var exportCompletedFiles = 0
+    @State private var exportTotalFiles = 0
+    @State private var exportCurrentFile = ""
 
     var body: some View {
         Group {
@@ -848,8 +851,13 @@ private struct GameFilesBrowserScreen: View {
                         ProgressView(value: exportFraction)
                             .progressViewStyle(.linear).frame(width: 230)
                     }
-                    Text("\(Int(exportFraction * 100))%")
+                    Text("\(Int(exportFraction * 100))%  ·  \(exportCompletedFiles.formatted()) / \(exportTotalFiles.formatted()) files")
                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    if !exportCurrentFile.isEmpty {
+                        Text(exportCurrentFile)
+                            .font(.caption2).foregroundStyle(.secondary)
+                            .lineLimit(2).multilineTextAlignment(.center)
+                    }
                 }
                 .padding(20)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
@@ -922,6 +930,9 @@ private struct GameFilesBrowserScreen: View {
         isExporting = true
         exportPhase = "Scanning files…"
         exportFraction = 0
+        exportCompletedFiles = 0
+        exportTotalFiles = 0
+        exportCurrentFile = ""
         let destination = FileManager.default.temporaryDirectory
             .appendingPathComponent(selectedFolder.lastPathComponent + ".zip")
         Task {
@@ -931,6 +942,9 @@ private struct GameFilesBrowserScreen: View {
                         Task { @MainActor in
                             exportPhase = update.phase
                             exportFraction = update.fraction
+                            exportCompletedFiles = update.completedFiles
+                            exportTotalFiles = update.totalFiles
+                            exportCurrentFile = update.currentFile
                         }
                     }
                 }.value
