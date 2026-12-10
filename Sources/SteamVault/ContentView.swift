@@ -1026,7 +1026,7 @@ private struct GameFilesBrowserScreen: View {
                 }.value
                 let reportURL = destination.deletingPathExtension().appendingPathExtension("verification.txt")
                 let reportText = (try? String(contentsOf: reportURL, encoding: .utf8)) ?? ""
-                let reportLines = reportText.split(separator: "\\n")
+                let reportLines = reportText.split(separator: "\n")
                 let verifiedCount = reportLines.first(where: { $0.hasPrefix("Verified files:") })
                     .flatMap { Int($0.split(separator: ":").last?.trimmingCharacters(in: .whitespaces) ?? "") } ?? exportTotalFiles
                 let sourceBytes = reportLines.first(where: { $0.hasPrefix("Source bytes:") })
