@@ -1539,20 +1539,33 @@ private struct DiagnosticsLogScreen: View {
                 exportRow("SteamVault App", fileName: "SteamVault-log.txt", icon: "app")
             }
             Section("SteamVault App Log") {
-                Text(contents)
-                    .font(.system(.caption, design: .monospaced))
-                    .textSelection(.enabled)
+                ScrollView(.vertical) {
+                    Text(contents.isEmpty ? "No diagnostic entries yet." : contents)
+                        .font(.system(.caption, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                }
+                .frame(height: 620)
+                .background(Color(uiColor: .secondarySystemBackground).opacity(0.82),
+                            in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+                }
+                .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
             }
             Section {
-                Button("Clear All Diagnostic Logs", role: .destructive) {
+                Button("Delete All Diagnostic Logs", role: .destructive) {
                     showingClearConfirmation = true
                 }
+                .frame(maxWidth: .infinity, alignment: .center)
             }
         }
         .scrollContentBackground(.hidden).background(SteamVaultBackdrop())
         .navigationTitle("Diagnostics").navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog("Clear all diagnostic logs?", isPresented: $showingClearConfirmation, titleVisibility: .visible) {
-            Button("Clear Logs", role: .destructive) {
+        .confirmationDialog("Delete all diagnostic logs?", isPresented: $showingClearConfirmation, titleVisibility: .visible) {
+            Button("Delete Logs", role: .destructive) {
                 SteamLog.clear()
                 contents = SteamLog.readLogs()
             }
