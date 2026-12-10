@@ -236,7 +236,7 @@ enum SteamVaultZip {
             for entry in entries where !entry.isDirectory {
                 report.append("\(entry.sha256)  \(String(data: entry.name, encoding: .utf8) ?? "unknown")")
             }
-            try report.joined(separator: "\\n").write(to: reportURL, atomically: true, encoding: .utf8)
+            try report.joined(separator: "\n").write(to: reportURL, atomically: true, encoding: .utf8)
             progress(SteamVaultZipProgress(phase: "Verified", completed: max(totalBytes, 1),
                                            total: max(totalBytes, 1), completedFiles: verifiedFiles,
                                            totalFiles: expectedFiles, currentFile: ""))
