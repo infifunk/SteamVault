@@ -689,8 +689,8 @@ private struct SettingsScreen: View {
         List {
             Section("Navigation") {
                 Picker("Navigation Style", selection: $navigationStyle) {
-                    Text("Tab Bar").tag("Tabs")
-                    Text("Dropdown Menu").tag("Menu")
+                    Text("Tab Bar (old)").tag("Tabs")
+                    Text("Page Style (New UI)").tag("Menu")
                 }
                 .pickerStyle(.menu)
                 Text("Choose the familiar bottom tab bar or a compact three-line menu in the top-left corner to switch between pages.")
