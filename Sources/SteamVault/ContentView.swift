@@ -18,15 +18,35 @@ private enum VaultTheme: String, CaseIterable, Identifiable {
     }
 }
 
+private enum VaultVisualTheme: String, CaseIterable, Identifiable {
+    case steam = "Steam"
+    case xbox = "Xbox"
+    case amethyst = "PlayStation 3 · Amethyst"
+    var id: String { rawValue }
+
+    func accent(for scheme: ColorScheme) -> Color {
+        switch self {
+        case .steam: return Color(red: 0.18, green: 0.62, blue: 0.91)
+        case .xbox: return scheme == .dark ? Color(red: 0.34, green: 0.86, blue: 0.36) : Color(red: 0.08, green: 0.48, blue: 0.16)
+        case .amethyst: return scheme == .dark ? Color(red: 0.78, green: 0.58, blue: 1.0) : Color(red: 0.43, green: 0.22, blue: 0.72)
+        }
+    }
+}
+
 struct ContentView: View {
     @StateObject private var library = SteamLibraryViewModel()
     @AppStorage("steamvault.appearance") private var theme = VaultTheme.system.rawValue
+    @AppStorage("steamvault.visualTheme") private var visualTheme = VaultVisualTheme.steam.rawValue
+    @Environment(\.colorScheme) private var colorScheme
     @State private var tab: VaultTab = .library
     @State private var search = ""
     @State private var showCrashNotice = SVCrashLog.hasCrashLog
     @State private var showCrashExport = false
 
     private var scheme: ColorScheme? { VaultTheme(rawValue: theme)?.scheme }
+    private var accentColor: Color {
+        (VaultVisualTheme(rawValue: visualTheme) ?? .steam).accent(for: colorScheme)
+    }
     private var apps: [SteamAppInfo] {
         let q = search.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return library.libraryApps }
@@ -58,11 +78,11 @@ struct ContentView: View {
                 .tabItem { Label("Storage", systemImage: "internaldrive") }
                 .tag(VaultTab.storage)
 
-            NavigationStack { SettingsScreen(library: library, theme: $theme).navigationTitle("Settings") }
+            NavigationStack { SettingsScreen(library: library, theme: $theme, visualTheme: $visualTheme).navigationTitle("Settings") }
                 .tabItem { Label("Settings", systemImage: "gearshape") }
                 .tag(VaultTab.settings)
         }
-        .tint(.blue)
+        .tint(accentColor)
         .preferredColorScheme(scheme)
         .task { await library.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: SteamSignIn.didChange)) { _ in
@@ -147,41 +167,116 @@ struct ContentView: View {
 
 private struct SteamVaultBackdrop: View {
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage("steamvault.visualTheme") private var visualTheme = VaultVisualTheme.steam.rawValue
 
+    private var selectedTheme: VaultVisualTheme { VaultVisualTheme(rawValue: visualTheme) ?? .steam }
     private var isDark: Bool { colorScheme == .dark }
 
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                Color(uiColor: .systemBackground)
-                LinearGradient(
-                    colors: isDark
-                        ? [
-                            Color(red: 0.025, green: 0.075, blue: 0.16),
-                            Color(red: 0.035, green: 0.16, blue: 0.27),
-                            Color(red: 0.025, green: 0.09, blue: 0.19)
-                        ]
-                        : [
-                            Color(red: 0.91, green: 0.97, blue: 1.00),
-                            Color(red: 0.82, green: 0.94, blue: 0.99),
-                            Color(red: 0.91, green: 0.96, blue: 1.00)
-                        ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                Circle()
-                    .fill(Color.cyan.opacity(isDark ? 0.20 : 0.24))
-                    .frame(width: geometry.size.width * 0.95)
-                    .blur(radius: isDark ? 90 : 105)
-                    .offset(x: geometry.size.width * 0.38, y: -geometry.size.height * 0.36)
-                Circle()
-                    .fill(Color.blue.opacity(isDark ? 0.18 : 0.13))
-                    .frame(width: geometry.size.width * 0.85)
-                    .blur(radius: isDark ? 100 : 115)
-                    .offset(x: -geometry.size.width * 0.42, y: geometry.size.height * 0.12)
+                switch selectedTheme {
+                case .steam: steamBackground(geometry: geometry)
+                case .xbox: xboxBackground(geometry: geometry)
+                case .amethyst: amethystBackground(geometry: geometry)
+                }
             }
             .ignoresSafeArea()
-            .animation(.easeInOut(duration: 0.25), value: colorScheme)
+            .animation(.easeInOut(duration: 0.35), value: colorScheme)
+            .animation(.easeInOut(duration: 0.35), value: visualTheme)
+        }
+    }
+
+    @ViewBuilder private func steamBackground(geometry: GeometryProxy) -> some View {
+        ZStack {
+            Color(uiColor: .systemBackground)
+            LinearGradient(colors: isDark
+                ? [Color(red: 0.025, green: 0.075, blue: 0.16), Color(red: 0.035, green: 0.16, blue: 0.27), Color(red: 0.025, green: 0.09, blue: 0.19)]
+                : [Color(red: 0.91, green: 0.97, blue: 1), Color(red: 0.82, green: 0.94, blue: 0.99), Color(red: 0.91, green: 0.96, blue: 1)],
+                startPoint: .topLeading, endPoint: .bottomTrailing)
+            Circle().fill(Color.cyan.opacity(isDark ? 0.20 : 0.24))
+                .frame(width: geometry.size.width * 0.95).blur(radius: isDark ? 90 : 105)
+                .offset(x: geometry.size.width * 0.38, y: -geometry.size.height * 0.36)
+            Circle().fill(Color.blue.opacity(isDark ? 0.18 : 0.13))
+                .frame(width: geometry.size.width * 0.85).blur(radius: isDark ? 100 : 115)
+                .offset(x: -geometry.size.width * 0.42, y: geometry.size.height * 0.12)
+        }
+    }
+
+    @ViewBuilder private func xboxBackground(geometry: GeometryProxy) -> some View {
+        ZStack {
+            LinearGradient(colors: isDark
+                ? [Color(red: 0.015, green: 0.055, blue: 0.025), Color(red: 0.025, green: 0.13, blue: 0.055), Color(red: 0.01, green: 0.045, blue: 0.025)]
+                : [Color(red: 0.94, green: 0.99, blue: 0.93), Color(red: 0.84, green: 0.96, blue: 0.84), Color(red: 0.96, green: 0.99, blue: 0.94)],
+                startPoint: .topLeading, endPoint: .bottomTrailing)
+            Circle().fill(Color.green.opacity(isDark ? 0.22 : 0.18))
+                .frame(width: geometry.size.width * 0.95).blur(radius: 100)
+                .offset(x: geometry.size.width * 0.42, y: -geometry.size.height * 0.30)
+            Circle().fill(Color(red: 0.25, green: 0.75, blue: 0.30).opacity(isDark ? 0.13 : 0.16))
+                .frame(width: geometry.size.width * 0.8).blur(radius: 105)
+                .offset(x: -geometry.size.width * 0.4, y: geometry.size.height * 0.25)
+        }
+    }
+
+    @ViewBuilder private func amethystBackground(geometry: GeometryProxy) -> some View {
+        ZStack {
+            LinearGradient(colors: isDark
+                ? [Color(red: 0.035, green: 0.018, blue: 0.085), Color(red: 0.12, green: 0.045, blue: 0.23), Color(red: 0.025, green: 0.018, blue: 0.075)]
+                : [Color(red: 0.96, green: 0.93, blue: 1), Color(red: 0.87, green: 0.81, blue: 0.98), Color(red: 0.95, green: 0.92, blue: 1)],
+                startPoint: .topLeading, endPoint: .bottomTrailing)
+            Circle().fill(Color.purple.opacity(isDark ? 0.25 : 0.19))
+                .frame(width: geometry.size.width * 1.1).blur(radius: 105)
+                .offset(x: geometry.size.width * 0.35, y: -geometry.size.height * 0.3)
+            PS3WaveField(isDark: isDark)
+                .frame(height: geometry.size.height * 0.48)
+                .offset(y: geometry.size.height * 0.02)
+                .allowsHitTesting(false)
+        }
+    }
+}
+
+private struct PS3WaveField: View {
+    let isDark: Bool
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: false)) { timeline in
+            Canvas { context, size in
+                let time = timeline.date.timeIntervalSinceReferenceDate
+                let width = size.width
+                let height = size.height
+                let bands: [(Double, Double, Double, Double)] = [
+                    (0.20, 0.20, 0.18, 0.0), (0.34, 0.16, 0.13, 1.7),
+                    (0.47, 0.12, 0.10, 3.2), (0.59, 0.09, 0.08, 4.4)
+                ]
+                for (index, band) in bands.enumerated() {
+                    let baseline = height * band.0
+                    let amplitude = height * band.1
+                    let phase = time * (index.isMultiple(of: 2) ? 0.42 : -0.31) + band.3
+                    var path = Path()
+                    path.move(to: CGPoint(x: 0, y: baseline + sin(phase) * amplitude))
+                    for step in 1...80 {
+                        let x = width * Double(step) / 80
+                        let progress = x / max(width, 1)
+                        let y = baseline + sin(progress * .pi * 2 * band.2 * 5 + phase) * amplitude
+                            + sin(progress * .pi * 2 * 1.15 - phase * 0.55) * amplitude * 0.35
+                        path.addLine(to: CGPoint(x: x, y: y))
+                    }
+                    for step in stride(from: 80, through: 0, by: -1) {
+                        let x = width * Double(step) / 80
+                        let progress = x / max(width, 1)
+                        let y = baseline + height * 0.19
+                            + sin(progress * .pi * 2 * band.2 * 5 + phase - 0.65) * amplitude
+                            + sin(progress * .pi * 2 * 1.15 - phase * 0.55) * amplitude * 0.35
+                        path.addLine(to: CGPoint(x: x, y: y))
+                    }
+                    path.closeSubpath()
+                    let colors: [Color] = isDark
+                        ? [Color(red: 0.76, green: 0.50, blue: 1).opacity(0.30), Color(red: 0.36, green: 0.18, blue: 0.72).opacity(0.04)]
+                        : [Color(red: 0.52, green: 0.30, blue: 0.82).opacity(0.24), Color(red: 0.72, green: 0.58, blue: 0.92).opacity(0.025)]
+                    context.fill(path, with: .linearGradient(Gradient(colors: colors),
+                        startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: width, y: height)))
+                }
+            }
         }
     }
 }
@@ -539,13 +634,21 @@ private struct AccountScreen: View {
 private struct SettingsScreen: View {
     @ObservedObject var library: SteamLibraryViewModel
     @Binding var theme: String
+    @Binding var visualTheme: String
     var body: some View {
         List {
             Section("Appearance") {
-                Picker("Theme", selection: $theme) {
+                Picker("Appearance", selection: $theme) {
                     ForEach(VaultTheme.allCases) { option in Text(option.rawValue).tag(option.rawValue) }
-                }.pickerStyle(.segmented)
-                Text("Choose Light, Dark, or follow your iPhone's appearance.")
+                }
+                Text("Choose Light, Dark, or follow your iPhone's system appearance.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            Section("Theme") {
+                Picker("Visual Theme", selection: $visualTheme) {
+                    ForEach(VaultVisualTheme.allCases) { option in Text(option.rawValue).tag(option.rawValue) }
+                }
+                Text("Choose Steam, Xbox, or the animated PlayStation 3 Amethyst style. Each theme adapts to Light, Dark, or System appearance.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             Section("Account") {
@@ -712,6 +815,7 @@ private struct InternalStorageScreen: View {
             UserDefaults.standard.removePersistentDomain(forName: bundleID)
         }
         UserDefaults.standard.set("System", forKey: "steamvault.appearance")
+        UserDefaults.standard.set(VaultVisualTheme.steam.rawValue, forKey: "steamvault.visualTheme")
         message = "SteamVault has been reset. The app remains installed."
         refreshStorage()
     }
