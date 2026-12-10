@@ -956,6 +956,7 @@ private struct FileBrowserDirectoryView: View {
     let refreshID: UUID
 
     @State private var entries: [URL] = []
+    @State private var folderSizes: [String: Int64] = [:]
 
     var body: some View {
         List {
@@ -970,7 +971,7 @@ private struct FileBrowserDirectoryView: View {
                         NavigationLink {
                             FileBrowserDirectoryView(directoryURL: entry, title: entry.lastPathComponent, refreshID: refreshID)
                         } label: {
-                            FileBrowserEntryRow(url: entry, isDirectory: true, size: directorySize(entry))
+                            FileBrowserEntryRow(url: entry, isDirectory: true, size: folderSizes[entry.path] ?? 0)
                         }
                     } else {
                         NavigationLink {
@@ -992,7 +993,7 @@ private struct FileBrowserDirectoryView: View {
 
     private func loadEntries() {
         let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey]
-        entries = ((try? FileManager.default.contentsOfDirectory(at: directoryURL,
+        let loaded = ((try? FileManager.default.contentsOfDirectory(at: directoryURL,
                                                                   includingPropertiesForKeys: keys,
                                                                   options: [.skipsHiddenFiles])) ?? [])
             .sorted {
@@ -1001,6 +1002,23 @@ private struct FileBrowserDirectoryView: View {
                 if lhs != rhs { return lhs && !rhs }
                 return $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending
             }
+        entries = loaded
+        Task.detached(priority: .utility) {
+            var sizes: [String: Int64] = [:]
+            for entry in loaded where (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+                sizes[entry.path] = Self.directorySizeOnDisk(entry)
+            }
+            await MainActor.run { folderSizes = sizes }
+        }
+    }
+
+    private static func directorySizeOnDisk(_ url: URL) -> Int64 {
+        guard let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles]) else { return 0 }
+        var total: Int64 = 0
+        for case let fileURL as URL in enumerator {
+            total += Int64((try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
+        return total
     }
 
     private func directorySize(_ url: URL) -> Int64 {
