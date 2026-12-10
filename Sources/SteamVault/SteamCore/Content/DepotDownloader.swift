@@ -139,12 +139,11 @@ final class DepotDownloader {
             let key: Data
             do {
                 key = try await depotKey(depotID: depot.depotID, appID: ownerID)
-            } catch {
+            } catch SteamError.depotKeyNotFound(_) {
                 key = try await depotKey(depotID: depot.depotID, appID: app.appID)
             }
             let manifest = try await fetchManifest(depotID: depot.depotID, appID: ownerID,
-                manifestGID: gid, key: key, hosts: hosts,
-                branch: depot.hasOwnManifest(app.branch) ? app.branch : nil)
+                manifestGID: gid, key: key, hosts: hosts, branch: nil)
             checkedDepots.append("\(depot.depotID):\(gid) (shared by \(ownerID))")
             var sharedFolded: [String: String] = [:]
             for file in manifest.files where !file.isDirectory && file.flags & 0x200 == 0 {
