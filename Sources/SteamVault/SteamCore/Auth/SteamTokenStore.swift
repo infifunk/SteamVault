@@ -33,7 +33,7 @@ class SteamTokenStore {
         )
 
         guard let data = try? JSONEncoder().encode(tokens) else {
-            SteamLog.trace("Failed to encode tokens for storage")
+            SteamLog.event(code: "AUTH-004", severity: .error, message: "Token serialization failed", details: "errorID=SV-KEYCHAIN-001")
             return
         }
 
@@ -53,7 +53,7 @@ class SteamTokenStore {
         if status == errSecSuccess {
             SteamLog.trace("Tokens saved to Keychain")
         } else {
-            SteamLog.trace("Failed to save tokens to Keychain: \(status)")
+            SteamLog.event(code: "AUTH-004", severity: .error, message: "Keychain token save failed", details: "errorID=SV-KEYCHAIN-002; status=\(status)")
         }
     }
 
@@ -70,9 +70,15 @@ class SteamTokenStore {
         var result: AnyObject?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
 
-        guard status == errSecSuccess,
-              let data = result as? Data,
+        guard status == errSecSuccess else {
+            if status != errSecItemNotFound {
+                SteamLog.event(code: "AUTH-004", severity: .error, message: "Keychain token read failed", details: "errorID=SV-KEYCHAIN-003; status=\(status)")
+            }
+            return nil
+        }
+        guard let data = result as? Data,
               let tokens = try? JSONDecoder().decode(StoredTokens.self, from: data) else {
+            SteamLog.event(code: "AUTH-004", severity: .error, message: "Stored Keychain token data is invalid", details: "errorID=SV-KEYCHAIN-004")
             return nil
         }
 
@@ -98,6 +104,9 @@ class SteamTokenStore {
             kSecAttrService as String: serviceName,
             kSecAttrAccount as String: "steam_tokens"
         ]
-        SecItemDelete(query as CFDictionary)
+        let status = SecItemDelete(query as CFDictionary)
+        if status != errSecSuccess && status != errSecItemNotFound {
+            SteamLog.event(code: "AUTH-004", severity: .warning, message: "Keychain token deletion failed", details: "errorID=SV-KEYCHAIN-005; status=\(status)")
+        }
     }
 }
