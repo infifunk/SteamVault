@@ -89,7 +89,8 @@ enum SteamVaultZip {
            saved.totalFiles == expectedFiles,
            let attributes = try? fm.attributesOfItem(atPath: destination.path),
            let archiveSize = attributes[.size] as? NSNumber,
-           archiveSize.uint64Value >= saved.offset {
+           archiveSize.uint64Value >= saved.offset,
+           validateResume(saved, root: root, archive: destination) {
             resumeState = saved
         }
 
@@ -360,6 +361,43 @@ enum SteamVaultZip {
         }
         let digest = hasher.finalize().map { String(format: "%02x", $0) }.joined()
         return (crc ^ 0xFFFFFFFF, digest)
+    }
+
+    /// Re-check both the original source files and their completed ZIP payloads
+    /// before trusting a checkpoint after an app/process interruption.
+    private static func validateResume(_ journal: ResumeJournal, root: URL, archive: URL) -> Bool {
+        do {
+            let archiveHandle = try FileHandle(forReadingFrom: archive)
+            defer { try? archiveHandle.close() }
+            let prefix = root.lastPathComponent + "/"
+            for entry in journal.entries where !entry.isDirectory {
+                guard let name = String(data: entry.name, encoding: .utf8),
+                      name.hasPrefix(prefix) else { return false }
+                let relative = String(name.dropFirst(prefix.count))
+                let sourceURL = root.appendingPathComponent(relative)
+                let values = try sourceURL.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
+                guard values.isDirectory != true,
+                      UInt64(values.fileSize ?? -1) == entry.size else { return false }
+                let sourceHandle = try FileHandle(forReadingFrom: sourceURL)
+                let sourceChecksum: (crc: UInt32, sha256: String)
+                do {
+                    sourceChecksum = try checksum(handle: sourceHandle, offset: 0, size: entry.size)
+                    try sourceHandle.close()
+                } catch {
+                    try? sourceHandle.close()
+                    throw error
+                }
+                let archivedChecksum = try checksum(handle: archiveHandle,
+                    offset: entry.dataOffset, size: entry.size)
+                guard sourceChecksum.crc == entry.crc,
+                      sourceChecksum.sha256 == entry.sha256,
+                      archivedChecksum.crc == entry.crc,
+                      archivedChecksum.sha256 == entry.sha256 else { return false }
+            }
+            return true
+        } catch {
+            return false
+        }
     }
 
     private static func copyFile(_ url: URL, to output: FileHandle,
