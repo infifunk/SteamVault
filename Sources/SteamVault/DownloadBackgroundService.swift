@@ -56,9 +56,9 @@ final class DownloadBackgroundService {
             await liveActivity?.update(ActivityContent(state: latestActivityState, staleDate: nil))
         }
         guard #available(iOS 26.0, *), let task = continuedTask else { return }
-        let total = Int64(clamping: max(totalBytes, 1))
-        if task.progress.totalUnitCount != total {
-            task.progress.totalUnitCount = total
+        let backgroundTotal = Int64(clamping: max(totalBytes, 1))
+        if task.progress.totalUnitCount != backgroundTotal {
+            task.progress.totalUnitCount = backgroundTotal
         }
         task.progress.completedUnitCount = Int64(clamping: min(doneBytes, totalBytes))
     }
