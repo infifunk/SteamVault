@@ -45,7 +45,8 @@ struct ContentView: View {
 
     private var scheme: ColorScheme? { VaultTheme(rawValue: theme)?.scheme }
     private var accentColor: Color {
-        (VaultVisualTheme(rawValue: visualTheme) ?? .steam).accent(for: colorScheme)
+        let activeScheme = VaultTheme(rawValue: theme)?.scheme ?? colorScheme
+        return (VaultVisualTheme(rawValue: visualTheme) ?? .steam).accent(for: activeScheme)
     }
     private var apps: [SteamAppInfo] {
         let q = search.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -242,8 +243,8 @@ private struct PS3WaveField: View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: false)) { timeline in
             Canvas { context, size in
                 let time = timeline.date.timeIntervalSinceReferenceDate
-                let width = size.width
-                let height = size.height
+                let width = Double(size.width)
+                let height = Double(size.height)
                 let bands: [(Double, Double, Double, Double)] = [
                     (0.20, 0.20, 0.18, 0.0), (0.34, 0.16, 0.13, 1.7),
                     (0.47, 0.12, 0.10, 3.2), (0.59, 0.09, 0.08, 4.4)
@@ -253,13 +254,13 @@ private struct PS3WaveField: View {
                     let amplitude = height * band.1
                     let phase = time * (index.isMultiple(of: 2) ? 0.42 : -0.31) + band.3
                     var path = Path()
-                    path.move(to: CGPoint(x: 0, y: baseline + sin(phase) * amplitude))
+                    path.move(to: CGPoint(x: 0, y: CGFloat(baseline + sin(phase) * amplitude)))
                     for step in 1...80 {
                         let x = width * Double(step) / 80
                         let progress = x / max(width, 1)
                         let y = baseline + sin(progress * .pi * 2 * band.2 * 5 + phase) * amplitude
                             + sin(progress * .pi * 2 * 1.15 - phase * 0.55) * amplitude * 0.35
-                        path.addLine(to: CGPoint(x: x, y: y))
+                        path.addLine(to: CGPoint(x: CGFloat(x), y: CGFloat(y)))
                     }
                     for step in stride(from: 80, through: 0, by: -1) {
                         let x = width * Double(step) / 80
@@ -267,14 +268,14 @@ private struct PS3WaveField: View {
                         let y = baseline + height * 0.19
                             + sin(progress * .pi * 2 * band.2 * 5 + phase - 0.65) * amplitude
                             + sin(progress * .pi * 2 * 1.15 - phase * 0.55) * amplitude * 0.35
-                        path.addLine(to: CGPoint(x: x, y: y))
+                        path.addLine(to: CGPoint(x: CGFloat(x), y: CGFloat(y)))
                     }
                     path.closeSubpath()
                     let colors: [Color] = isDark
                         ? [Color(red: 0.76, green: 0.50, blue: 1).opacity(0.30), Color(red: 0.36, green: 0.18, blue: 0.72).opacity(0.04)]
                         : [Color(red: 0.52, green: 0.30, blue: 0.82).opacity(0.24), Color(red: 0.72, green: 0.58, blue: 0.92).opacity(0.025)]
                     context.fill(path, with: .linearGradient(Gradient(colors: colors),
-                        startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: width, y: height)))
+                        startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: CGFloat(width), y: CGFloat(height))))
                 }
             }
         }
