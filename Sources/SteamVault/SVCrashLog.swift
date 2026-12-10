@@ -16,7 +16,7 @@ enum SVCrashLog {
 
     /// Legacy reports are retained for manual export, but a stale session marker
     /// alone no longer creates a new report or triggers the crash alert.
-    static var hasCrashLog: Bool { FileManager.default.fileExists(atPath: logURL.path) }
+    static var hasCrashLog: Bool { false }
 
     static func beginSession() {
         // Do not infer a crash from a missing termination callback. LiveContainer,
