@@ -13,12 +13,14 @@ struct SteamVaultZipProgress: Sendable {
 
 enum SteamVaultZipError: LocalizedError {
     case archiveTooLarge
+    case insufficientStorage
     case unreadableFile(String)
     case verificationFailed(String)
 
     var errorDescription: String? {
         switch self {
         case .archiveTooLarge: return "The selected folder exceeds the supported ZIP64 limits."
+        case .insufficientStorage: return "Not enough free storage to safely create this ZIP. Free up space and try again."
         case .unreadableFile(let name): return "Couldn't read \(name) while creating the ZIP."
         case .verificationFailed(let name): return "ZIP verification failed for \(name). The archive will not be exported."
         }
@@ -30,7 +32,7 @@ enum SteamVaultZipError: LocalizedError {
 enum SteamVaultZip {
     private static let chunkSize = 1_048_576
 
-    private struct Entry {
+    private struct Entry: Codable {
         let name: Data
         let crc: UInt32
         let sha256: String
@@ -38,6 +40,18 @@ enum SteamVaultZip {
         let localOffset: UInt64
         let dataOffset: UInt64
         let isDirectory: Bool
+    }
+
+    private struct ResumeJournal: Codable {
+        let sourcePath: String
+        let destinationPath: String
+        let totalBytes: Int64
+        let totalFiles: Int
+        var entries: [Entry]
+        var offset: UInt64
+        var processedBytes: Int64
+        var verifiedFiles: Int
+        var completedPaths: Set<String>
     }
 
     static func create(from folder: URL, to destination: URL,
@@ -65,6 +79,34 @@ enum SteamVaultZip {
             }
         }
         SteamLog.event(code: "ZIP-002", message: "Game export file scan completed", details: "total_bytes=\(totalBytes)")
+        let journalURL = destination.appendingPathExtension("resume.json")
+        var resumeState: ResumeJournal?
+        if let data = try? Data(contentsOf: journalURL),
+           let saved = try? JSONDecoder().decode(ResumeJournal.self, from: data),
+           saved.sourcePath == root.path,
+           saved.destinationPath == destination.path,
+           saved.totalBytes == totalBytes,
+           saved.totalFiles == expectedFiles,
+           let attributes = try? fm.attributesOfItem(atPath: destination.path),
+           let archiveSize = attributes[.size] as? NSNumber,
+           archiveSize.uint64Value >= saved.offset,
+           validateResume(saved, root: root, archive: destination, progress: progress) {
+            resumeState = saved
+        }
+
+        // A fresh STORE archive needs roughly the source size again. On resume,
+        // only the not-yet-written bytes plus 1 GiB of safety headroom are needed.
+        let remainingBytes = max(0, totalBytes - (resumeState?.processedBytes ?? 0))
+        let capacityURL = FileManager.default.temporaryDirectory
+        if let available = try? capacityURL.resourceValues(
+            forKeys: [.volumeAvailableCapacityForImportantUsageKey]
+        ).volumeAvailableCapacityForImportantUsage,
+           available < remainingBytes + 1_073_741_824 {
+            SteamLog.event(code: "ZIP-SPACE", severity: .error,
+                message: "Insufficient free storage for ZIP export")
+            SteamLog.flush()
+            throw SteamVaultZipError.insufficientStorage
+        }
         progress(SteamVaultZipProgress(phase: "Preparing archive", completed: 0, total: max(totalBytes, 1),
                                        completedFiles: 0, totalFiles: expectedFiles, currentFile: ""))
         guard let writerEnumerator = fm.enumerator(at: root,
@@ -72,25 +114,48 @@ enum SteamVaultZip {
             options: [.skipsHiddenFiles]) else {
             throw SteamVaultZipError.unreadableFile(root.lastPathComponent)
         }
-        try? fm.removeItem(at: destination)
-        guard fm.createFile(atPath: destination.path, contents: Data()) else {
-            throw SteamVaultZipError.unreadableFile(destination.lastPathComponent)
+        if resumeState == nil {
+            try? fm.removeItem(at: destination)
+            try? fm.removeItem(at: journalURL)
+            guard fm.createFile(atPath: destination.path, contents: Data()) else {
+                throw SteamVaultZipError.unreadableFile(destination.lastPathComponent)
+            }
+        } else {
+            SteamLog.event(code: "ZIP-RESUME", message: "Resuming interrupted ZIP export",
+                details: "completed_files=\(resumeState?.verifiedFiles ?? 0), completed_bytes=\(resumeState?.processedBytes ?? 0)")
+            SVCrashLog.updateExport(currentFile: "Resuming from last verified file",
+                completedBytes: resumeState?.processedBytes ?? 0,
+                completedFiles: resumeState?.verifiedFiles ?? 0)
         }
 
         do {
             let output = try FileHandle(forUpdating: destination)
             defer { try? output.close() }
-            var entries: [Entry] = []
-            var offset: UInt64 = 0
-            SteamLog.event(code: "ZIP-003", message: "Game export ZIP creation started", details: "total_bytes=\(totalBytes)")
-
-            var processedBytes: Int64 = 0
-            var verifiedFiles = 0
-            var seenPaths = Set<String>()
+            var entries: [Entry] = resumeState?.entries ?? []
+            var offset: UInt64 = resumeState?.offset ?? 0
+            var processedBytes: Int64 = resumeState?.processedBytes ?? 0
+            var verifiedFiles = resumeState?.verifiedFiles ?? 0
+            var completedPaths: Set<String> = resumeState?.completedPaths ?? []
+            var seenPaths = Set(completedPaths.filter { expectedPaths.contains($0) })
+            if resumeState != nil {
+                try output.truncate(atOffset: offset)
+                try output.seek(toOffset: offset)
+            }
+            SteamLog.event(code: "ZIP-003", message: resumeState == nil
+                ? "Game export ZIP creation started" : "Game export ZIP resumed",
+                details: "total_bytes=\(totalBytes), completed_bytes=\(processedBytes)")
+            progress(SteamVaultZipProgress(
+                phase: resumeState == nil ? "Creating & verifying ZIP" : "Resuming ZIP export",
+                completed: processedBytes, total: max(totalBytes, 1),
+                completedFiles: verifiedFiles, totalFiles: expectedFiles, currentFile: ""))
             while let url = writerEnumerator.nextObject() as? URL {
                 let values = try url.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
                 let isDirectory = values.isDirectory == true
                 let sourceRelativePath = String(url.standardizedFileURL.path.dropFirst(root.path.count))
+                if completedPaths.contains(sourceRelativePath) {
+                    if !isDirectory { seenPaths.insert(sourceRelativePath) }
+                    continue
+                }
                 if !isDirectory { seenPaths.insert(sourceRelativePath) }
                 let relative = String(url.standardizedFileURL.path.dropFirst(root.path.count))
                     .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -125,7 +190,26 @@ enum SteamVaultZip {
                 if !isDirectory {
                     // Calculate source CRC while copying, avoiding a separate
                     // full read of every source file before it is archived.
-                    let copied = try copyFile(url, to: output)
+                    var lastProgressBytes: UInt64 = 0
+                    var lastCheckpointBytes: UInt64 = 0
+                    let copied = try copyFile(url, to: output) { fileBytes in
+                        let overallBytes = processedBytes + Int64(fileBytes)
+                        if fileBytes - lastProgressBytes >= 16 * 1024 * 1024 {
+                            lastProgressBytes = fileBytes
+                            progress(SteamVaultZipProgress(phase: "Creating & verifying ZIP",
+                                completed: overallBytes, total: max(totalBytes, 1),
+                                completedFiles: verifiedFiles, totalFiles: expectedFiles,
+                                currentFile: relative))
+                        }
+                        if fileBytes - lastCheckpointBytes >= 64 * 1024 * 1024 {
+                            lastCheckpointBytes = fileBytes
+                            SVCrashLog.updateExport(currentFile: relative,
+                                completedBytes: overallBytes, completedFiles: verifiedFiles)
+                            SteamLog.event(code: "ZIP-PROGRESS", message: "Large file export checkpoint",
+                                details: "file=\(relative), file_bytes=\(fileBytes), total_bytes=\(overallBytes)")
+                            SteamLog.flush()
+                        }
+                    }
                     size = copied.size
                     crc = copied.crc
                     sha256 = copied.sha256
@@ -148,6 +232,11 @@ enum SteamVaultZip {
 
                     processedBytes += Int64(size)
                     verifiedFiles += 1
+                    SVCrashLog.updateExport(currentFile: relative,
+                        completedBytes: processedBytes, completedFiles: verifiedFiles)
+                    SteamLog.event(code: "ZIP-FILE", message: "ZIP file completed and verified",
+                        details: "file=\(relative), bytes=\(size), completed=\(verifiedFiles)/\(expectedFiles)")
+                    SteamLog.flush()
                     progress(SteamVaultZipProgress(phase: "Creating & verifying ZIP",
                                                    completed: processedBytes, total: max(totalBytes, 1),
                                                    completedFiles: verifiedFiles, totalFiles: expectedFiles,
@@ -160,6 +249,14 @@ enum SteamVaultZip {
 
                 entries.append(Entry(name: name, crc: crc, sha256: sha256, size: size,
                     localOffset: localOffset, dataOffset: dataOffset, isDirectory: isDirectory))
+                completedPaths.insert(sourceRelativePath)
+                try output.synchronize()
+                let checkpoint = ResumeJournal(sourcePath: root.path, destinationPath: destination.path,
+                    totalBytes: totalBytes, totalFiles: expectedFiles, entries: entries, offset: offset,
+                    processedBytes: processedBytes, verifiedFiles: verifiedFiles,
+                    completedPaths: completedPaths)
+                let checkpointData = try JSONEncoder().encode(checkpoint)
+                try checkpointData.write(to: journalURL, options: .atomic)
             }
 
             guard seenPaths == expectedPaths, verifiedFiles == expectedFiles else {
@@ -237,12 +334,18 @@ enum SteamVaultZip {
                 report.append("\(entry.sha256)  \(String(data: entry.name, encoding: .utf8) ?? "unknown")")
             }
             try report.joined(separator: "\n").write(to: reportURL, atomically: true, encoding: .utf8)
+            try? fm.removeItem(at: journalURL)
+            SVCrashLog.finishExport()
             progress(SteamVaultZipProgress(phase: "Verified", completed: max(totalBytes, 1),
                                            total: max(totalBytes, 1), completedFiles: verifiedFiles,
                                            totalFiles: expectedFiles, currentFile: ""))
         } catch {
-            SteamLog.event(code: "ZIP-099", severity: .error, message: "Game export ZIP creation or verification failed", details: error.localizedDescription)
-            try? fm.removeItem(at: destination)
+            SteamLog.event(code: "ZIP-099", severity: .error,
+                message: "Game export ZIP creation or verification failed; last complete-file checkpoint retained",
+                details: error.localizedDescription)
+            SteamLog.flush()
+            // Keep the partial archive and its last durable file-boundary journal.
+            // A retry will truncate any incomplete tail and continue safely.
             throw error
         }
     }
@@ -263,7 +366,57 @@ enum SteamVaultZip {
         return (crc ^ 0xFFFFFFFF, digest)
     }
 
-    private static func copyFile(_ url: URL, to output: FileHandle) throws -> (size: UInt64, crc: UInt32, sha256: String) {
+    /// Re-check both the original source files and their completed ZIP payloads
+    /// before trusting a checkpoint after an app/process interruption.
+    private static func validateResume(_ journal: ResumeJournal, root: URL, archive: URL,
+                                       progress: @Sendable (SteamVaultZipProgress) -> Void) -> Bool {
+        do {
+            var validatedBytes: Int64 = 0
+            var validatedFiles = 0
+            let archiveHandle = try FileHandle(forReadingFrom: archive)
+            defer { try? archiveHandle.close() }
+            let prefix = root.lastPathComponent + "/"
+            for entry in journal.entries where !entry.isDirectory {
+                guard let name = String(data: entry.name, encoding: .utf8),
+                      name.hasPrefix(prefix) else { return false }
+                let relative = String(name.dropFirst(prefix.count))
+                let sourceURL = root.appendingPathComponent(relative)
+                let values = try sourceURL.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
+                guard values.isDirectory != true,
+                      let fileSize = values.fileSize,
+                      UInt64(fileSize) == entry.size else { return false }
+                let sourceHandle = try FileHandle(forReadingFrom: sourceURL)
+                let sourceChecksum: (crc: UInt32, sha256: String)
+                do {
+                    sourceChecksum = try checksum(handle: sourceHandle, offset: 0, size: entry.size)
+                    try sourceHandle.close()
+                } catch {
+                    try? sourceHandle.close()
+                    throw error
+                }
+                let archivedChecksum = try checksum(handle: archiveHandle,
+                    offset: entry.dataOffset, size: entry.size)
+                guard sourceChecksum.crc == entry.crc,
+                      sourceChecksum.sha256 == entry.sha256,
+                      archivedChecksum.crc == entry.crc,
+                      archivedChecksum.sha256 == entry.sha256 else { return false }
+                validatedBytes += Int64(entry.size)
+                validatedFiles += 1
+                SVCrashLog.updateExport(currentFile: relative,
+                    completedBytes: validatedBytes, completedFiles: validatedFiles)
+                progress(SteamVaultZipProgress(phase: "Validating resume checkpoint",
+                    completed: validatedBytes, total: max(journal.processedBytes, 1),
+                    completedFiles: validatedFiles, totalFiles: journal.verifiedFiles,
+                    currentFile: relative))
+            }
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private static func copyFile(_ url: URL, to output: FileHandle,
+                                 onChunk: (UInt64) -> Void) throws -> (size: UInt64, crc: UInt32, sha256: String) {
         let input: FileHandle
         do { input = try FileHandle(forReadingFrom: url) }
         catch { throw SteamVaultZipError.unreadableFile(url.lastPathComponent) }
@@ -278,6 +431,7 @@ enum SteamVaultZip {
             total += UInt64(data.count)
             crc = updateCRC(crc, with: data)
             hasher.update(data: data)
+            onChunk(total)
         }
         let digest = hasher.finalize().map { String(format: "%02x", $0) }.joined()
         return (total, crc ^ 0xFFFFFFFF, digest)
@@ -389,11 +543,21 @@ enum SteamVaultZip {
         return data
     }
 
+    private static let crcTable: [UInt32] = (0..<256).map { index in
+        var value = UInt32(index)
+        for _ in 0..<8 {
+            value = (value & 1) == 1 ? (value >> 1) ^ 0xEDB88320 : value >> 1
+        }
+        return value
+    }
+
+    /// Table-driven CRC32 avoids eight bit-iterations for every byte. Large
+    /// BA2 files otherwise spend excessive CPU time in the export hot path.
     private static func updateCRC(_ crc: UInt32, with data: Data) -> UInt32 {
         var value = crc
         for byte in data {
-            value ^= UInt32(byte)
-            for _ in 0..<8 { value = (value & 1) == 1 ? (value >> 1) ^ 0xEDB88320 : value >> 1 }
+            let index = Int((value ^ UInt32(byte)) & 0xFF)
+            value = crcTable[index] ^ (value >> 8)
         }
         return value
     }

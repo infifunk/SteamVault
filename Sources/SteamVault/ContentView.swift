@@ -137,7 +137,7 @@ struct ContentView: View {
             Button("Export Crash Log") { showCrashExport = true }
             Button("Later", role: .cancel) {}
         } message: {
-            Text("SteamVault saved an SVcrash-log.txt report. Export it to share the diagnostic details.")
+            Text("SteamVault saved an SVcrash-log.txt report. Export it to share the diagnostic details. To resume an interrupted ZIP, select the same game folder in Storage and choose Export again; SteamVault will continue from the last verified file.")
         }
         .sheet(isPresented: $showCrashExport) {
             NavigationStack {
@@ -1387,6 +1387,18 @@ private struct GameFilesBrowserScreen: View {
         return total
     }
 
+    private func countFiles(_ url: URL) -> Int {
+        guard let enumerator = FileManager.default.enumerator(at: url,
+            includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) else { return 0 }
+        var count = 0
+        while let item = enumerator.nextObject() as? URL {
+            if (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true {
+                count += 1
+            }
+        }
+        return count
+    }
+
     private func exportSelectedFolder() {
         guard let selectedFolder else { return }
         SteamLog.event(code: "EXPORT-001", message: "Game folder export requested")
@@ -1398,6 +1410,9 @@ private struct GameFilesBrowserScreen: View {
         exportCurrentFile = ""
         let destination = FileManager.default.temporaryDirectory
             .appendingPathComponent(selectedFolder.lastPathComponent + ".zip")
+        SVCrashLog.beginExport(folder: selectedFolder, destination: destination,
+            totalBytes: directorySize(selectedFolder), totalFiles: countFiles(selectedFolder))
+        SteamLog.flush()
         Task {
             do {
                 try await Task.detached(priority: .userInitiated) {
@@ -1411,6 +1426,7 @@ private struct GameFilesBrowserScreen: View {
                         }
                     }
                 }.value
+                SVCrashLog.finishExport()
                 let reportURL = destination.deletingPathExtension().appendingPathExtension("verification.txt")
                 let reportText = (try? String(contentsOf: reportURL, encoding: .utf8)) ?? ""
                 let reportLines = reportText.split(separator: "\n")
@@ -1427,6 +1443,7 @@ private struct GameFilesBrowserScreen: View {
                 self.selectedFolder = nil
                 showingPicker = true
             } catch {
+                SVCrashLog.finishExport()
                 SteamLog.event(code: "EXPORT-099", severity: .error, message: "Game folder export failed", details: error.localizedDescription)
                 exportError = error.localizedDescription
             }
