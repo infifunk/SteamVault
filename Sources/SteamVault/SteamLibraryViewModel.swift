@@ -103,6 +103,9 @@ final class SteamLibraryViewModel: ObservableObject {
         isDownloadPaused = false
         downloadStatus = verifying ? "Preparing Steam depot verification…" : "Preparing Steam depots…"
         SteamLog.event(code: "DL-000", message: "Download started", details: "appID=\(appID); verification=\(verifying)")
+        DownloadBackgroundService.shared.start(name: app.name) { [weak self] in
+            self?.pauseDownload()
+        }
         downloadTask = Task { await performDownload(appID: appID, selectedDLC: selectedDLC) }
     }
 
@@ -149,7 +152,10 @@ final class SteamLibraryViewModel: ObservableObject {
             let destination = try await engine.install(app, steamApps: steamApps,
                                                         ownedDepots: { ownedDepots },
                                                         selectedDLC: selectedDLC) { [weak self] progress in
-                Task { @MainActor in self?.downloadProgress = progress }
+                Task { @MainActor in
+                    self?.downloadProgress = progress
+                    DownloadBackgroundService.shared.update(doneBytes: progress.doneBytes, totalBytes: progress.totalBytes)
+                }
             }
 
             // Most DLC is represented by depots tagged to the parent game.
@@ -177,21 +183,27 @@ final class SteamLibraryViewModel: ObservableObject {
                 _ = try await engine.install(dlcApp, steamApps: steamApps,
                                              ownedDepots: { ownedDepots },
                                              selectedDLC: []) { [weak self] progress in
-                    Task { @MainActor in self?.downloadProgress = progress }
+                    Task { @MainActor in
+                        self?.downloadProgress = progress
+                        DownloadBackgroundService.shared.update(doneBytes: progress.doneBytes, totalBytes: progress.totalBytes)
+                    }
                 }
             }
             if skippedDLC.isEmpty {
                 SteamLog.event(code: "DL-003", message: "Download completed", details: "appID=\(appID)")
                 isDownloadPaused = false
                 downloadStatus = "Download complete: \(destination.lastPathComponent)"
+                DownloadBackgroundService.shared.finish(success: true, message: "\(app.name) is ready.")
             } else {
                 downloadStatus = "Game downloaded. DLC without a Windows depot was skipped: \(skippedDLC.joined(separator: ", "))"
+                DownloadBackgroundService.shared.finish(success: true, message: "Game downloaded. Some DLC packages were skipped.")
             }
         } catch is CancellationError {
             isDownloadCompleted = false
             isDownloadPaused = true
             SteamLog.event(code: "DL-002", severity: .warning, message: "Download paused", details: "appID=\(appID)")
             downloadStatus = "Paused. Resume to continue from verified chunks."
+            DownloadBackgroundService.shared.finish(success: false, message: "\(appID) download paused. Open SteamVault to resume.")
         } catch {
             isDownloadCompleted = false
             isDownloadPaused = false
@@ -209,6 +221,7 @@ final class SteamLibraryViewModel: ObservableObject {
             """
             downloadStatus = "Download failed: \(SteamSignIn.message(error))"
             SteamLog.event(code: "DL-001", severity: .error, message: "Download failed", details: downloadFailureReport ?? reason)
+            DownloadBackgroundService.shared.finish(success: false, message: "Download failed: \(SteamSignIn.message(error))")
         }
     }
 
