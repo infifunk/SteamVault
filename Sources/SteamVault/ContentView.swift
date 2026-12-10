@@ -431,8 +431,14 @@ private struct DownloadProgressCard: View {
                 Text(library.isDownloadCompleted ? "Completed" : (library.isDownloadPaused ? "Paused · ready to resume" : phaseText))
                 Spacer()
                 if progress.bytesPerSecond > 0 && !library.isDownloadPaused {
-                    Text("\(size(UInt64(progress.bytesPerSecond)))/s")
-                        .monospacedDigit()
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text("\(size(UInt64(progress.bytesPerSecond)))/s").monospacedDigit()
+                        let remaining = progress.totalBytes > progress.doneBytes ? progress.totalBytes - progress.doneBytes : 0
+                        let seconds = Double(remaining) / progress.bytesPerSecond
+                        if seconds.isFinite && seconds > 0 {
+                            Text("~\(Int(seconds).formatted()) sec left").monospacedDigit()
+                        }
+                    }
                 }
             }
             .font(.caption).foregroundStyle(.secondary)
