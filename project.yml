@@ -22,10 +22,6 @@ targets:
     platform: iOS
     sources:
       - path: Sources/SteamVault
-      - path: Sources/Shared/DownloadActivityAttributes.swift
-    dependencies:
-      - target: SteamVaultLiveActivity
-        embed: true
     info:
       path: Sources/SteamVault/Info.plist
       properties:
@@ -33,7 +29,6 @@ targets:
           - audio
         BGTaskSchedulerPermittedIdentifiers:
           - com.github.infifunk.steamvault.download.queue
-        NSSupportsLiveActivities: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.github.infifunk.steamvault
@@ -50,25 +45,3 @@ targets:
         OTHER_LDFLAGS:
           - "-lz"
           - "-llzma"
-
-  SteamVaultLiveActivity:
-    type: app-extension
-    platform: iOS
-    sources:
-      - path: Sources/SteamVaultLiveActivity
-      - path: Sources/Shared/DownloadActivityAttributes.swift
-    info:
-      path: Sources/SteamVaultLiveActivity/Info.plist
-      properties:
-        NSExtension:
-          NSExtensionPointIdentifier: com.apple.widgetkit-extension
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.github.infifunk.steamvault.LiveActivity
-        IPHONEOS_DEPLOYMENT_TARGET: "17.0"
-        SWIFT_VERSION: "5.9"
-        TARGETED_DEVICE_FAMILY: "1,2"
-        APPLICATION_EXTENSION_API_ONLY: YES
-        SKIP_INSTALL: YES
-        GENERATE_INFOPLIST_FILE: YES
-        CODE_SIGN_STYLE: Automatic
