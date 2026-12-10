@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080b12">
+  <meta name="description" content="SteamVault — an iOS-native Steam library content downloader. No emulator. No JIT.">
+  <title>SteamVault — Your Steam Library, on iOS</title>
+  <style>
+    :root{color-scheme:dark;--bg:#080b12;--panel:#101722;--line:#202c3b;--text:#edf3fb;--muted:#9aa9bc;--blue:#66aaff;--cyan:#64e1dc;--gold:#e9b96c}
+    *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#18304b 0,transparent 48%),var(--bg);color:var(--text);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    a{color:inherit;text-decoration:none}.wrap{width:min(1080px,calc(100% - 40px));margin:auto}
+    header{height:76px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #ffffff12}
+    .brand{display:flex;align-items:center;gap:12px;font-weight:800;letter-spacing:.04em}.mark{width:38px;height:38px;border-radius:12px;background:linear-gradient(145deg,#75d9df,#4389dc);display:grid;place-items:center;color:#07121c;font-weight:900;font-size:20px;box-shadow:0 8px 30px #4ab9d555}
+    nav{display:flex;gap:24px;color:var(--muted);font-size:14px}nav a:hover,.textlink:hover{color:var(--cyan)}
+    .hero{padding:94px 0 78px;text-align:center}.eyebrow{display:inline-flex;align-items:center;gap:8px;border:1px solid #64e1dc44;background:#64e1dc10;color:var(--cyan);padding:6px 12px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+    h1{font-size:clamp(42px,8vw,76px);line-height:1.04;letter-spacing:-.055em;margin:24px auto 18px;max-width:850px}h1 span{background:linear-gradient(90deg,#f2f7ff,#71d9df 65%,#8bbaff);-webkit-background-clip:text;background-clip:text;color:transparent}
+    .lead{max-width:680px;margin:0 auto;color:var(--muted);font-size:18px}.actions{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:32px}
+    .btn{display:inline-flex;align-items:center;justify-content:center;padding:13px 20px;border-radius:12px;font-weight:750;border:1px solid var(--line);transition:.2s}.primary{background:linear-gradient(110deg,#68d8d6,#78aef6);color:#07121c;border:0;box-shadow:0 10px 35px #4caeb344}.btn:hover{transform:translateY(-2px)}.secondary{background:#ffffff08}
+    .note{margin:18px auto 0;color:#8292a8;font-size:13px}.note strong{color:var(--gold)}
+    .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:0 auto 76px;max-width:760px}.stat{padding:18px;border:1px solid var(--line);background:#ffffff05;border-radius:16px}.stat b{display:block;font-size:18px}.stat small{color:var(--muted)}
+    section{padding:34px 0 66px}.section-head{text-align:center;margin-bottom:28px}h2{font-size:30px;letter-spacing:-.03em;margin:0 0 8px}.section-head p{color:var(--muted);margin:0}
+    .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.feature{padding:22px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(145deg,#121d2a,#0d131d)}.icon{font-size:23px}.feature h3{margin:12px 0 6px;font-size:17px}.feature p{margin:0;color:var(--muted);font-size:14px}
+    .callout{border:1px solid #e9b96c44;background:linear-gradient(120deg,#e9b96c12,#ffffff04);border-radius:18px;padding:24px;display:grid;grid-template-columns:1fr auto;gap:18px;align-items:center}.callout p{color:var(--muted);margin:5px 0 0;font-size:14px}
+    footer{border-top:1px solid #ffffff12;padding:28px 0 40px;color:var(--muted);font-size:13px}.foot{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap}.links{display:flex;gap:18px;flex-wrap:wrap}
+    @media(max-width:720px){nav{gap:13px;font-size:12px}.hero{padding:70px 0 55px}.grid{grid-template-columns:1fr}.stats{margin-bottom:42px}.callout{grid-template-columns:1fr}.wrap{width:min(100% - 30px,1080px)}}
+    @media(max-width:430px){nav a:nth-child(2){display:none}.brand{font-size:14px}}
+  </style>
+</head>
+<body>
+  <header class="wrap">
+    <a class="brand" href="#"><span class="mark">S</span><span>STEAMVAULT</span></a>
+    <nav aria-label="Main navigation">
+      <a href="#features">Features</a><a href="#how">How it works</a><a href="https://github.com/infifunk/SteamVault">Source</a>
+    </nav>
+  </header>
+  <main>
+    <section class="hero wrap">
+      <div class="eyebrow">iOS-native · Version 0.2.7</div>
+      <h1>Your Steam library.<br><span>On your iPhone.</span></h1>
+      <p class="lead">SteamVault downloads Steam-authorized game content directly to your iOS device. Manage your library, choose supported DLC, and keep your files close.</p>
+      <div class="actions">
+        <a class="btn primary" href="https://github.com/infifunk/SteamVault/releases/latest" id="download">Get the latest release ↗</a>
+        <a class="btn secondary" href="https://github.com/infifunk/SteamVault">Explore the source</a>
+      </div>
+      <p class="note"><strong>Important:</strong> SteamVault downloads game files; it does not run PC games or emulate Windows. The IPA is unsigned and must be signed before installation.</p>
+    </section>
+    <div class="stats wrap">
+      <div class="stat"><b>No JIT</b><small>Native iOS downloader</small></div>
+      <div class="stat"><b>Steam-authorized</b><small>Uses your account entitlements</small></div>
+      <div class="stat"><b>Resumable</b><small>Chunk journals and retries</small></div>
+    </div>
+    <section id="features" class="wrap">
+      <div class="section-head"><h2>Built for your library</h2><p>Tools for selecting and retrieving the content your account can access.</p></div>
+      <div class="grid">
+        <article class="feature"><div class="icon">🔐</div><h3>Steam sign-in</h3><p>QR and account/password sign-in, including Steam Guard. Credentials are not saved; session tokens are stored in iOS Keychain.</p></article>
+        <article class="feature"><div class="icon">🎮</div><h3>Your owned apps</h3><p>Browse playable apps returned by your Steam licenses instead of relying on a fixed game list.</p></article>
+        <article class="feature"><div class="icon">🧩</div><h3>DLC selection</h3><p>Choose supported owned DLC depots per game. Some DLC unlocks content already included in base-game files.</p></article>
+        <article class="feature"><div class="icon">📦</div><h3>Depot downloads</h3><p>Manifest-based downloads with chunk handling, decryption, decompression, retries, and integrity checks.</p></article>
+        <article class="feature"><div class="icon">↻</div><h3>Resume support</h3><p>Resumable chunk journals help continue interrupted downloads instead of starting over.</p></article>
+        <article class="feature"><div class="icon">📁</div><h3>On-device files</h3><p>Downloaded content is stored in the app's Documents/Downloads folder and is visible in the Files app.</p></article>
+      </div>
+    </section>
+    <section id="how" class="wrap">
+      <div class="section-head"><h2>What to expect</h2><p>A downloader, not a game runtime.</p></div>
+      <div class="callout">
+        <div><h3 style="margin:0">Current platform support</h3><p>The current depot target is Windows content. Apps without a supported Windows depot may appear in your library, but their download action will be unavailable. macOS/Linux depot selection is not yet implemented.</p></div>
+        <a class="btn secondary" href="https://github.com/infifunk/SteamVault#readme">Read the documentation ↗</a>
+      </div>
+    </section>
+    <section class="wrap">
+      <div class="callout">
+        <div><h3 style="margin:0">Open source. Community-driven.</h3><p>Review the code, report an issue, or follow development on GitHub. SteamVault is independent and is not affiliated with Valve.</p></div>
+        <a class="btn primary" href="https://github.com/infifunk/SteamVault">Visit GitHub ↗</a>
+      </div>
+    </section>
+  </main>
+  <footer><div class="wrap foot"><span>© <span id="year"></span> SteamVault · Independent open-source project</span><div class="links"><a href="https://github.com/infifunk/SteamVault/releases">Releases</a><a href="https://github.com/infifunk/SteamVault/blob/main/LICENSE">License</a><a href="https://github.com/infifunk/SteamVault/blob/main/THIRD_PARTY_NOTICES.md">Third-party notices</a></div></div></footer>
+  <script>document.getElementById('year').textContent=new Date().getFullYear();</script>
+</body>
+</html>
