@@ -132,7 +132,7 @@ enum SteamVaultZip {
                                                    total: max(totalBytes, 1)))
                     if verifiedFiles % 100 == 0 {
                         SteamLog.event(code: "ZIP-VERIFY", message: "Individual ZIP file checksums verified",
-                                       details: "entries=\\(verifiedFiles), verified_bytes=\\(processedBytes), last_file=\\(url.lastPathComponent)")
+                                       details: "entries=\(verifiedFiles), verified_bytes=\(processedBytes), last_file=\(url.lastPathComponent)")
                     }
                 }
 
