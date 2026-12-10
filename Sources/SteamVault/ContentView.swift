@@ -50,7 +50,7 @@ struct ContentView: View {
             .tabItem { Label("Library", systemImage: "square.grid.2x2.fill") }
             .tag(VaultTab.library)
 
-            NavigationStack { ZIPValidatorScreen().navigationTitle("ZIP Validator") }
+            NavigationStack { ZIPValidatorScreen(library: library).navigationTitle("ZIP Validator") }
                 .tabItem { Label("ZIP Validator", systemImage: "checkmark.seal") }
                 .tag(VaultTab.zipValidator)
 
@@ -1304,95 +1304,107 @@ private struct FileBrowserFileDetailScreen: View {
 
 
 private struct ZIPValidatorScreen: View {
-    @State private var selectedFileName: String?
-    @State private var validationMessage: String?
-    @State private var validationPassed = false
+    @ObservedObject var library: SteamLibraryViewModel
+    @State private var selectedAppID: UInt32?
     @State private var isImporting = false
+    @State private var archiveName: String?
 
     var body: some View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 10) {
                     Image(systemName: "checkmark.seal").font(.system(size: 38)).foregroundStyle(.blue)
-                    Text("Validate a ZIP archive").font(.title2.bold())
-                    Text("Choose a ZIP file to check its archive signatures and end-of-directory structure. This initial validator checks the container structure; it does not yet decompress entries or verify every file checksum.")
+                    Text("Verify ZIP Against Steam").font(.title2.bold())
+                    Text("Select the game, then choose its ZIP. SteamVault checks the extracted files against the current Steam depot manifests using Steam's SHA-1 chunk records. This is read-only: it will not repair, download, or modify the archive.")
                         .font(.footnote).foregroundStyle(.secondary)
-                    Button {
-                        isImporting = true
-                    } label: {
+                    if library.libraryApps.isEmpty {
+                        Text("Sign in to Steam and refresh your library before validating.")
+                            .font(.footnote).foregroundStyle(.orange)
+                    } else {
+                        Picker("Steam Game", selection: $selectedAppID) {
+                            Text("Choose a game").tag(UInt32?.none)
+                            ForEach(library.libraryApps) { app in
+                                Text("\(app.name) · \(app.appID)").tag(Optional(app.appID))
+                            }
+                        }
+                        .pickerStyle(.menu)
+                    }
+                    Button { isImporting = true } label: {
                         Label("Choose ZIP File", systemImage: "doc.badge.plus")
                             .frame(maxWidth: .infinity).padding(.vertical, 8)
                     }
                     .buttonStyle(.borderedProminent)
+                    .disabled(selectedAppID == nil || library.isArchiveVerifying || library.libraryApps.isEmpty)
                 }
                 .padding(.vertical, 8)
             }
-            if let selectedFileName {
-                Section("Selected Archive") {
-                    LabeledContent("File", value: selectedFileName)
+            if let archiveName {
+                Section("Selected Archive") { LabeledContent("File", value: archiveName) }
+            }
+            if library.isArchiveVerifying {
+                Section("Steam Verification") {
+                    ProgressView()
+                    Text("Fetching Steam depot records and checking archive files…")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            if let validationMessage {
-                Section("Validation Result") {
-                    Label(validationPassed ? "ZIP structure looks valid" : "ZIP validation failed",
-                          systemImage: validationPassed ? "checkmark.circle.fill" : "xmark.octagon.fill")
-                        .foregroundStyle(validationPassed ? .green : .red)
-                    Text(validationMessage).font(.footnote).foregroundStyle(.secondary)
+            if let error = library.archiveVerificationError {
+                Section("Verification Incomplete") {
+                    Label("Could not complete Steam verification", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    Text(error).font(.footnote).foregroundStyle(.secondary)
+                    Text("An incomplete check is never reported as PASS.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if let report = library.archiveVerificationReport {
+                Section("Steam Verification Result") {
+                    Label(report.passed ? "PASS · Matches Steam records" : "FAIL · Differences found",
+                          systemImage: report.passed ? "checkmark.seal.fill" : "xmark.octagon.fill")
+                        .foregroundStyle(report.passed ? .green : .red)
+                    LabeledContent("Game", value: report.gameName)
+                    LabeledContent("Steam App ID", value: String(report.appID))
+                    LabeledContent("Matched files", value: String(report.matched))
+                    LabeledContent("Missing files", value: String(report.missing))
+                    LabeledContent("Corrupted files", value: String(report.corrupted))
+                    LabeledContent("Unexpected files", value: String(report.unexpected))
+                    LabeledContent("Depot manifests", value: String(report.depotRecords.count))
+                }
+                if !report.missingFiles.isEmpty {
+                    Section("Missing Files") {
+                        ForEach(report.missingFiles, id: \.self) { Text($0).font(.caption).textSelection(.enabled) }
+                    }
+                }
+                if !report.corruptedFiles.isEmpty {
+                    Section("Corrupted / Modified Files") {
+                        ForEach(report.corruptedFiles, id: \.self) { Text($0).font(.caption).textSelection(.enabled) }
+                    }
+                }
+                if !report.unexpectedFiles.isEmpty {
+                    Section("Files Not In Steam Records") {
+                        ForEach(report.unexpectedFiles, id: \.self) { Text($0).font(.caption).textSelection(.enabled) }
+                    }
+                }
+                Section("Manifest Records") {
+                    ForEach(report.depotRecords, id: \.self) { Text($0).font(.caption.monospaced()) }
                 }
             }
         }
         .scrollContentBackground(.hidden)
         .background(SteamVaultBackdrop())
+        .onAppear {
+            if selectedAppID == nil { selectedAppID = library.libraryApps.first?.appID }
+        }
         .fileImporter(isPresented: $isImporting, allowedContentTypes: [.zip], allowsMultipleSelection: false) { result in
             switch result {
             case .success(let urls):
-                guard let url = urls.first else { return }
-                validate(url)
+                guard let url = urls.first, let appID = selectedAppID else { return }
+                archiveName = url.lastPathComponent
+                Task { await library.validateArchive(url, appID: appID) }
             case .failure(let error):
-                selectedFileName = nil
-                validationPassed = false
-                validationMessage = error.localizedDescription
+                archiveName = nil
+                library.archiveVerificationReport = nil
             }
-        }
-    }
-
-    private func validate(_ url: URL) {
-        selectedFileName = url.lastPathComponent
-        validationMessage = nil
-        validationPassed = false
-        let accessed = url.startAccessingSecurityScopedResource()
-        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-        do {
-            let handle = try FileHandle(forReadingFrom: url)
-            defer { try? handle.close() }
-            let size = try handle.seekToEnd()
-            guard size >= 22 else {
-                validationMessage = "The selected file is too small to contain a ZIP end record."
-                return
-            }
-            try handle.seek(toOffset: 0)
-            let signature = try handle.read(upToCount: 4) ?? Data()
-            let isLocalFileHeader = signature == Data([0x50, 0x4b, 0x03, 0x04])
-            let isEmptyArchive = signature == Data([0x50, 0x4b, 0x05, 0x06])
-            guard isLocalFileHeader || isEmptyArchive else {
-                validationMessage = "The file does not begin with a recognized ZIP local-file or empty-archive signature."
-                return
-            }
-            let tailLength = Int(min(size, 65_557))
-            try handle.seek(toOffset: size - UInt64(tailLength))
-            let tail = try handle.read(upToCount: tailLength) ?? Data()
-            let hasEndRecord = tail.count >= 22 && (0...(tail.count - 22)).contains { index in
-                tail[index] == 0x50 && tail[index + 1] == 0x4b
-                    && tail[index + 2] == 0x05 && tail[index + 3] == 0x06
-            }
-            guard hasEndRecord else {
-                validationMessage = "No ZIP end-of-central-directory record was found in the final 65,557 bytes. The archive may be truncated or malformed."
-                return
-            }
-            validationPassed = true
-            validationMessage = "The ZIP signature and end-of-central-directory record were found. Full entry extraction and CRC/SHA-256 verification are not performed by this structural check."
-        } catch {
-            validationMessage = "Could not read the selected archive: \\(error.localizedDescription)"
         }
     }
 }
