@@ -1129,8 +1129,14 @@ private struct FileBrowserEntryRow: View {
                 .frame(width: 30)
             VStack(alignment: .leading, spacing: 3) {
                 Text(url.lastPathComponent).font(.body).lineLimit(2)
-                Text(isDirectory ? "Folder" : ByteCountFormatter.string(fromByteCount: size, countStyle: .file))
-                    .font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    Text(isDirectory ? "Folder" : ByteCountFormatter.string(fromByteCount: size, countStyle: .file))
+                    if !isDirectory && size >= 1_073_741_824 {
+                        Text("LARGE").font(.system(size: 9, weight: .bold)).padding(.horizontal, 5).padding(.vertical, 2)
+                            .background(Color.orange.opacity(0.16), in: Capsule()).foregroundStyle(.orange)
+                    }
+                }
+                .font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
             if isDirectory { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary) }
@@ -1166,6 +1172,13 @@ private struct FileBrowserFileDetailScreen: View {
                 LabeledContent("Type", value: fileURL.pathExtension.isEmpty ? "Unknown" : fileURL.pathExtension.uppercased())
                 LabeledContent("Size", value: ByteCountFormatter.string(fromByteCount: fileSize, countStyle: .file))
                 LabeledContent("Location", value: fileURL.deletingLastPathComponent().lastPathComponent)
+                if fileSize >= 1_073_741_824 {
+                    Label("Large file · may take longer to share", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption).foregroundStyle(.orange)
+                }
+                ShareLink(item: fileURL) {
+                    Label("Export This File", systemImage: "square.and.arrow.up")
+                }
             }
             Section("Preview") {
                 if let textPreview {
