@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // Version Identifier
 private let steamVaultDisplayVersion = "0.1.1"
@@ -722,11 +723,61 @@ private extension View { func glassCard() -> some View { modifier(GlassCardModif
 private struct GameFilesBrowserScreen: View {
     let rootURL: URL?
     @State private var refreshID = UUID()
+    @State private var entries: [URL] = []
+    @State private var isSelecting = false
+    @State private var selectedFolder: URL?
+    @State private var isExporting = false
+    @State private var showingPicker = false
+    @State private var archiveURL: URL?
+    @State private var exportError: String?
 
     var body: some View {
         Group {
             if let rootURL {
-                FileBrowserDirectoryView(directoryURL: rootURL, title: "Game Files", refreshID: refreshID)
+                List {
+                    if entries.isEmpty {
+                        ContentUnavailableView("No game folders", systemImage: "folder",
+                                               description: Text("Downloaded game folders will appear here."))
+                            .listRowBackground(Color.clear)
+                    } else {
+                        ForEach(entries, id: \.standardizedFileURL.path) { entry in
+                            let isDirectory = (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+                            if isDirectory {
+                                if isSelecting {
+                                    Button {
+                                        selectedFolder = entry
+                                    } label: {
+                                        HStack {
+                                            FileBrowserEntryRow(url: entry, isDirectory: true, size: directorySize(entry))
+                                            Spacer()
+                                            Image(systemName: selectedFolder == entry ? "checkmark.circle.fill" : "circle")
+                                                .foregroundStyle(selectedFolder == entry ? Color.accentColor : Color.secondary)
+                                        }
+                                        .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                } else {
+                                    NavigationLink {
+                                        FileBrowserDirectoryView(directoryURL: entry, title: entry.lastPathComponent, refreshID: refreshID)
+                                    } label: {
+                                        FileBrowserEntryRow(url: entry, isDirectory: true, size: directorySize(entry))
+                                    }
+                                }
+                            } else if !isSelecting {
+                                NavigationLink {
+                                    FileBrowserFileDetailScreen(fileURL: entry)
+                                } label: {
+                                    FileBrowserEntryRow(url: entry, isDirectory: false,
+                                                        size: Int64((try? entry.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0))
+                                }
+                            }
+                        }
+                    }
+                }
+                .scrollContentBackground(.hidden)
+                .background(SteamVaultBackdrop())
+                .onAppear(perform: loadEntries)
+                .onChange(of: refreshID) { _, _ in loadEntries() }
             } else {
                 ContentUnavailableView("Storage unavailable", systemImage: "folder.badge.questionmark")
             }
@@ -735,12 +786,102 @@ private struct GameFilesBrowserScreen: View {
         .navigationTitle("Game Files")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button(isSelecting ? "Cancel" : "Select") {
+                    isSelecting.toggle()
+                    selectedFolder = nil
+                }
+                .disabled(entries.isEmpty)
+            }
             ToolbarItem(placement: .topBarTrailing) {
-                Button { refreshID = UUID() } label: { Image(systemName: "arrow.clockwise") }
-                    .accessibilityLabel("Refresh files")
+                if isSelecting {
+                    Button("Export") { exportSelectedFolder() }
+                        .disabled(selectedFolder == nil || isExporting)
+                } else {
+                    Button { refreshID = UUID() } label: { Image(systemName: "arrow.clockwise") }
+                        .accessibilityLabel("Refresh files")
+                }
             }
         }
+        .overlay {
+            if isExporting {
+                ProgressView("Preparing ZIP…")
+                    .padding(20)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+            }
+        }
+        .sheet(isPresented: $showingPicker, onDismiss: {
+            if let archiveURL { try? FileManager.default.removeItem(at: archiveURL) }
+            archiveURL = nil
+        }) {
+            if let archiveURL {
+                ZipExportDocumentPicker(url: archiveURL)
+                    .ignoresSafeArea()
+            }
+        }
+        .alert("Export failed", isPresented: Binding(
+            get: { exportError != nil },
+            set: { if !$0 { exportError = nil } }
+        )) {
+            Button("OK", role: .cancel) { exportError = nil }
+        } message: {
+            Text(exportError ?? "The selected game folder couldn't be exported.")
+        }
     }
+
+    private func loadEntries() {
+        guard let rootURL else { return }
+        let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey]
+        entries = ((try? FileManager.default.contentsOfDirectory(at: rootURL,
+                                                                  includingPropertiesForKeys: keys,
+                                                                  options: [.skipsHiddenFiles])) ?? [])
+            .sorted {
+                let lhs = (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+                let rhs = (try? $1.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+                if lhs != rhs { return lhs && !rhs }
+                return $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending
+            }
+    }
+
+    private func directorySize(_ url: URL) -> Int64 {
+        guard let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles]) else { return 0 }
+        var total: Int64 = 0
+        for case let fileURL as URL in enumerator {
+            total += Int64((try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
+        return total
+    }
+
+    private func exportSelectedFolder() {
+        guard let selectedFolder else { return }
+        isExporting = true
+        let destination = FileManager.default.temporaryDirectory
+            .appendingPathComponent(selectedFolder.lastPathComponent + ".zip")
+        Task {
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    try SteamVaultZip.create(from: selectedFolder, to: destination)
+                }.value
+                archiveURL = destination
+                isSelecting = false
+                self.selectedFolder = nil
+                showingPicker = true
+            } catch {
+                exportError = error.localizedDescription
+            }
+            isExporting = false
+        }
+    }
+}
+
+private struct ZipExportDocumentPicker: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        UIDocumentPickerViewController(forExporting: [url], asCopy: true)
+    }
+
+    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
 }
 
 private struct FileBrowserDirectoryView: View {
