@@ -1323,7 +1323,7 @@ private struct ZIPValidatorScreen: View {
                     } else {
                         Picker("Steam Game", selection: $selectedAppID) {
                             Text("Choose a game").tag(UInt32?.none)
-                            ForEach(library.libraryApps) { app in
+                            ForEach(library.libraryApps, id: \.appID) { app in
                                 Text("\(app.name) · \(app.appID)").tag(Optional(app.appID))
                             }
                         }
@@ -1403,7 +1403,6 @@ private struct ZIPValidatorScreen: View {
                 Task { await library.validateArchive(url, appID: appID) }
             case .failure(let error):
                 archiveName = nil
-                library.archiveVerificationReport = nil
             }
         }
     }
