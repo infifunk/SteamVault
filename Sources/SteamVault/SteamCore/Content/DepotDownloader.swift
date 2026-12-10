@@ -131,7 +131,7 @@ final class DepotDownloader {
         // archive-relative key to avoid collisions with game files.
         for depot in app.redistDepots() {
             try Task.checkCancellation()
-            guard let gid = depot.manifestID(app.branch),
+            guard let gid = depot.publicManifestID,
                   let ownerID = depot.fromApp,
                   let owner = app.sharedOwners[ownerID] else { continue }
             let ownerFolder = SteamInstallFiles.safeFolderName(owner.installDir)
