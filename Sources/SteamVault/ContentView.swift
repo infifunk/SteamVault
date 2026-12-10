@@ -768,6 +768,8 @@ private struct GameFilesBrowserScreen: View {
     @State private var isExporting = false
     @State private var showingPicker = false
     @State private var archiveURL: URL?
+    @State private var verificationReportURL: URL?
+    @State private var sortByType = false
     @State private var exportError: String?
     @State private var exportPhase = "Preparing…"
     @State private var exportFraction = 0.0
@@ -786,6 +788,10 @@ private struct GameFilesBrowserScreen: View {
                 let a = (try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? folderSizes[$0.path].map(Int.init) ?? 0
                 let b = (try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? folderSizes[$1.path].map(Int.init) ?? 0
                 return a > b
+            }
+            if sortByType {
+                let a = $0.pathExtension.lowercased(), b = $1.pathExtension.lowercased()
+                if a != b { return a < b }
             }
             let a = (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
             let b = (try? $1.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
@@ -863,7 +869,8 @@ private struct GameFilesBrowserScreen: View {
                         .disabled(selectedFolder == nil || isExporting)
                 } else {
                     Menu {
-                        Button(sortBySize ? "Sort by name" : "Sort by size") { sortBySize.toggle() }
+                        Button(sortBySize ? "Sort by name" : "Sort by size") { sortBySize.toggle(); sortByType = false }
+                        Button(sortByType ? "Sort by name" : "Sort by file type") { sortByType.toggle(); sortBySize = false }
                         Button("Export history") {
                             exportHistory = SteamVaultExportHistory.load()
                             showingExportHistory = true
@@ -916,10 +923,12 @@ private struct GameFilesBrowserScreen: View {
         .sheet(isPresented: $showingPicker, onDismiss: {
             SteamLog.event(code: "EXPORT-003", message: "Game export document picker dismissed")
             if let archiveURL { try? FileManager.default.removeItem(at: archiveURL) }
+            if let verificationReportURL { try? FileManager.default.removeItem(at: verificationReportURL) }
             archiveURL = nil
+            verificationReportURL = nil
         }) {
             if let archiveURL {
-                ZipExportDocumentPicker(url: archiveURL)
+                ZipExportDocumentPicker(urls: [archiveURL] + (verificationReportURL.map { [$0] } ?? []))
                     .ignoresSafeArea()
             }
         }
@@ -1003,6 +1012,7 @@ private struct GameFilesBrowserScreen: View {
                     date: Date()))
                 SteamLog.event(code: "EXPORT-002", message: "Verified ZIP ready; presenting iOS export picker")
                 archiveURL = destination
+                verificationReportURL = destination.deletingPathExtension().appendingPathExtension("verification.txt")
                 isSelecting = false
                 self.selectedFolder = nil
                 showingPicker = true
@@ -1016,10 +1026,10 @@ private struct GameFilesBrowserScreen: View {
 }
 
 private struct ZipExportDocumentPicker: UIViewControllerRepresentable {
-    let url: URL
+    let urls: [URL]
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        UIDocumentPickerViewController(forExporting: [url], asCopy: true)
+        UIDocumentPickerViewController(forExporting: urls, asCopy: true)
     }
 
     func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
