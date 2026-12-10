@@ -768,6 +768,25 @@ private struct GameFilesBrowserScreen: View {
     @State private var exportCompletedFiles = 0
     @State private var exportTotalFiles = 0
     @State private var exportCurrentFile = ""
+    @State private var searchText = ""
+    @State private var sortBySize = false
+    @State private var showingExportHistory = false
+    @State private var exportHistory: [SteamVaultExportRecord] = []
+
+    private var visibleEntries: [URL] {
+        let filtered = entries.filter { searchText.isEmpty || $0.lastPathComponent.localizedCaseInsensitiveContains(searchText) }
+        return filtered.sorted {
+            if sortBySize {
+                let a = (try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? folderSizes[$0.path].map(Int.init) ?? 0
+                let b = (try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? folderSizes[$1.path].map(Int.init) ?? 0
+                return a > b
+            }
+            let a = (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+            let b = (try? $1.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+            if a != b { return a && !b }
+            return $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending
+        }
+    }
 
     var body: some View {
         Group {
@@ -778,7 +797,7 @@ private struct GameFilesBrowserScreen: View {
                                                description: Text("Downloaded game folders will appear here."))
                             .listRowBackground(Color.clear)
                     } else {
-                        ForEach(entries, id: \.standardizedFileURL.path) { entry in
+                        ForEach(visibleEntries, id: \.standardizedFileURL.path) { entry in
                             let isDirectory = (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
                             if isDirectory {
                                 if isSelecting {
@@ -814,6 +833,7 @@ private struct GameFilesBrowserScreen: View {
                 }
                 .scrollContentBackground(.hidden)
                 .background(SteamVaultBackdrop())
+                .searchable(text: $searchText, prompt: "Search files and folders")
                 .onAppear(perform: loadEntries)
                 .onChange(of: refreshID) { _, _ in loadEntries() }
             } else {
@@ -836,8 +856,14 @@ private struct GameFilesBrowserScreen: View {
                     Button("Export") { exportSelectedFolder() }
                         .disabled(selectedFolder == nil || isExporting)
                 } else {
-                    Button { refreshID = UUID() } label: { Image(systemName: "arrow.clockwise") }
-                        .accessibilityLabel("Refresh files")
+                    Menu {
+                        Button(sortBySize ? "Sort by name" : "Sort by size") { sortBySize.toggle() }
+                        Button("Export history") {
+                            exportHistory = SteamVaultExportHistory.load()
+                            showingExportHistory = true
+                        }
+                        Button { refreshID = UUID() } label: { Label("Refresh files", systemImage: "arrow.clockwise") }
+                    } label: { Image(systemName: "ellipsis.circle") }
                 }
             }
         }
@@ -861,6 +887,24 @@ private struct GameFilesBrowserScreen: View {
                 }
                 .padding(20)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+            }
+        }
+        .sheet(isPresented: $showingExportHistory) {
+            NavigationStack {
+                List(exportHistory.reversed()) { record in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(record.folderName).font(.headline)
+                        Text("\(record.fileCount.formatted()) files · \(ByteCountFormatter.string(fromByteCount: record.totalBytes, countStyle: .file))")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Text(record.date.formatted(date: .abbreviated, time: .shortened))
+                            .font(.caption2).foregroundStyle(.secondary)
+                        Label("SHA-256 checked · CRC32 checked", systemImage: "checkmark.shield.fill")
+                            .font(.caption2).foregroundStyle(.green)
+                    }
+                }
+                .navigationTitle("Export History")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { showingExportHistory = false } } }
             }
         }
         .sheet(isPresented: $showingPicker, onDismiss: {
@@ -948,6 +992,9 @@ private struct GameFilesBrowserScreen: View {
                         }
                     }
                 }.value
+                SteamVaultExportHistory.append(SteamVaultExportRecord(folderName: selectedFolder.lastPathComponent,
+                    fileCount: exportTotalFiles, totalBytes: Int64((try? FileManager.default.attributesOfItem(atPath: destination.path)[.size] as? NSNumber)?.int64Value ?? 0),
+                    date: Date()))
                 SteamLog.event(code: "EXPORT-002", message: "Verified ZIP ready; presenting iOS export picker")
                 archiveURL = destination
                 isSelecting = false
