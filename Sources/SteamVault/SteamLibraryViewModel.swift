@@ -103,7 +103,7 @@ final class SteamLibraryViewModel: ObservableObject {
         isDownloadPaused = false
         downloadStatus = verifying ? "Preparing Steam depot verification…" : "Preparing Steam depots…"
         SteamLog.event(code: "DL-000", message: "Download started", details: "appID=\(appID); verification=\(verifying)")
-        DownloadBackgroundService.shared.start(name: app.name) { [weak self] in
+        DownloadBackgroundService.shared.start(name: app.name, appID: appID) { [weak self] in
             self?.pauseDownload()
         }
         downloadTask = Task { await performDownload(appID: appID, selectedDLC: selectedDLC) }
