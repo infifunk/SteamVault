@@ -264,6 +264,7 @@ final class SteamLibraryViewModel: ObservableObject {
             return true
         } catch {
             verificationMessage = "Could not remove game files: \(error.localizedDescription)"
+            SteamLog.event(code: "DL-001", severity: .error, message: "Game file deletion failed", details: "appID=\(appID); errorID=\(SteamSignIn.errorID(error)); reason=\(SteamSignIn.reason(error))")
             return false
         }
     }
@@ -304,6 +305,7 @@ final class SteamLibraryViewModel: ObservableObject {
             verificationMessage = "All downloaded game files removed."
         } catch {
             verificationMessage = "Could not remove game files: \\(error.localizedDescription)"
+            SteamLog.event(code: "DL-001", severity: .error, message: "Bulk game file deletion failed", details: "errorID=\(SteamSignIn.errorID(error)); reason=\(SteamSignIn.reason(error))")
         }
     }
 
