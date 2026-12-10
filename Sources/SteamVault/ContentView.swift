@@ -3,9 +3,9 @@ import UIKit
 import UniformTypeIdentifiers
 
 // Version Identifier
-private let steamVaultDisplayVersion = "0.2.7"
+private let steamVaultDisplayVersion = "0.2.8"
 
-private enum VaultTab: Hashable { case library, zipValidator, storage, settings }
+private enum VaultTab: Hashable { case library, downloads, zipValidator, storage, settings }
 private enum VaultTheme: String, CaseIterable, Identifiable {
     case system = "System", light = "Light", dark = "Dark"
     var id: String { rawValue }
@@ -75,6 +75,7 @@ struct ContentView: View {
                             ToolbarItem(placement: .topBarLeading) {
                                 Menu {
                                     Button { tab = .library } label: { Label("Library", systemImage: "square.grid.2x2.fill") }
+                                    Button { tab = .downloads } label: { Label("Downloads", systemImage: "arrow.down.circle") }
                                     Button { tab = .zipValidator } label: { Label("ZIP Validator", systemImage: "checkmark.seal") }
                                     Button { tab = .storage } label: { Label("Storage", systemImage: "internaldrive") }
                                     Button { tab = .settings } label: { Label("Settings", systemImage: "gearshape") }
@@ -112,6 +113,10 @@ struct ContentView: View {
                     }
                     .tabItem { Label("Library", systemImage: "square.grid.2x2.fill") }
                     .tag(VaultTab.library)
+
+                    NavigationStack { DownloadsScreen(library: library).navigationTitle("Downloads") }
+                        .tabItem { Label("Downloads", systemImage: "arrow.down.circle") }
+                        .tag(VaultTab.downloads)
 
                     NavigationStack { ZIPValidatorScreen(library: library).navigationTitle("ZIP Validator") }
                         .tabItem { Label("ZIP Validator", systemImage: "checkmark.seal") }
@@ -161,6 +166,8 @@ struct ContentView: View {
         switch tab {
         case .library:
             libraryScreen.navigationTitle("Discover")
+        case .downloads:
+            DownloadsScreen(library: library).navigationTitle("Downloads")
         case .zipValidator:
             ZIPValidatorScreen(library: library).navigationTitle("ZIP Validator")
         case .storage:
@@ -193,6 +200,16 @@ struct ContentView: View {
                     }
                     .padding(.horizontal, 15).padding(.vertical, 12)
                     .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 16))
+
+                    if library.activeDownloadAppID != nil || library.isDownloadPaused {
+                        NavigationLink {
+                            DownloadsScreen(library: library).navigationTitle("Downloads")
+                        } label: {
+                            ActiveDownloadBanner(library: library)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
                     if library.isLoading && library.libraryApps.isEmpty {
                         ProgressView("Loading your Steam library…").frame(maxWidth: .infinity).padding(32)
                     } else if let error = library.errorMessage, library.libraryApps.isEmpty {
