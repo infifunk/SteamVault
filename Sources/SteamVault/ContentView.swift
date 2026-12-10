@@ -233,7 +233,7 @@ private struct SteamVaultOnboardingView: View {
     let onFinish: () -> Void
 
     @State private var page = 0
-    @Environment(\\.colorScheme) private var colorScheme
+    @Environment(\.colorScheme) private var colorScheme
 
     private var accent: Color {
         let scheme = VaultTheme(rawValue: appearance)?.scheme ?? colorScheme
@@ -250,7 +250,7 @@ private struct SteamVaultOnboardingView: View {
                         .tracking(2.2)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Text(" \\(page + 1) OF 3")
+                    Text(" \(page + 1) OF 3")
                         .font(.caption.monospaced().weight(.semibold))
                         .foregroundStyle(.secondary)
                 }
@@ -258,7 +258,7 @@ private struct SteamVaultOnboardingView: View {
                 .padding(.top, 22)
 
                 HStack(spacing: 6) {
-                    ForEach(0..<3, id: \\.self) { index in
+                    ForEach(0..<3, id: \.self) { index in
                         Capsule()
                             .fill(index <= page ? accent : Color.primary.opacity(0.12))
                             .frame(height: 4)
@@ -1651,7 +1651,7 @@ private struct FileBrowserFileDetailScreen: View {
             }
             textPreview = String(data: data, encoding: .utf8) ?? "This file isn't valid UTF-8 text."
         } catch {
-            previewError = "Couldn't read this file: \\(error.localizedDescription)"
+            previewError = "Couldn't read this file: \(error.localizedDescription)"
         }
     }
 }
