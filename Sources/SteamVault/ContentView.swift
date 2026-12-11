@@ -1049,6 +1049,15 @@ private struct SettingsScreen: View {
                 Text("Off by default. Records Steam login, network, download and verification events locally. Credentials and tokens are never logged.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
+            Section("Onboarding") {
+                Button {
+                    UserDefaults.standard.set(false, forKey: "steamvault.onboarding.completed")
+                } label: {
+                    Label("Reset Onboarding State", systemImage: "arrow.counterclockwise")
+                }
+                Text("Shows the Welcome to SteamVault startup onboarding again. Your diagnostic logs, downloaded game files, Steam sign-in, and other settings are left untouched.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
             Section("Credits") {
                 LabeledContent("SteamVault", value: "Created by infifunk")
                 Link(destination: URL(string: "https://github.com/infifunk")!) {
