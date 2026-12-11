@@ -165,9 +165,11 @@ enum SteamArchiveReader {
         let bufferSize = 1 << 20
         var results = [Bool](repeating: false, count: chunks.count)
         for (index, chunk) in chunks.enumerated() {
-            if index % 16 == 0 { try Task.checkCancellation() }
-            SVCrashLog.updateValidation(stage: "Verifying Steam depot chunks",
-                currentFile: entry.path, completedFiles: index, totalFiles: chunks.count)
+            if index % 16 == 0 {
+                try Task.checkCancellation()
+                SVCrashLog.updateValidation(stage: "Verifying Steam depot chunks",
+                    currentFile: entry.path, completedFiles: index, totalFiles: chunks.count)
+            }
             let length = UInt64(chunk.uncompressedSize)
             guard chunk.sha.count == Int(CC_SHA1_DIGEST_LENGTH), length > 0,
                   chunk.offset <= entry.uncompressedSize,
