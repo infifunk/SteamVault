@@ -36,7 +36,7 @@ enum SteamVaultZip {
     // Keep transient ZIP buffers small. The exporter is disk-backed and must not
     // scale its resident memory with the size of the game folder.
     private static let chunkSize = 256 * 1024
-    private static let memorySafetyLimit: UInt64 = 3_758_096_384 // 3.5 GiB process RSS
+    private static let memorySafetyLimit: UInt64 = 3_758_096_384 // 3.5 GiB physical memory footprint
     private static let memoryLogInterval: UInt64 = 64 * 1024 * 1024
 
     private struct Entry: Codable {
@@ -430,47 +430,57 @@ enum SteamVaultZip {
         }
     }
 
+    /// Copies with one reusable native buffer to avoid per-chunk Foundation allocations.
     private static func copyFile(_ url: URL, to output: FileHandle,
                                  onChunk: (UInt64) throws -> Void) throws -> (size: UInt64, crc: UInt32, sha256: String) {
-        let input: FileHandle
-        do { input = try FileHandle(forReadingFrom: url) }
-        catch { throw SteamVaultZipError.unreadableFile(url.lastPathComponent) }
-        defer { try? input.close() }
+        let inputFD = open(url.path, O_RDONLY)
+        guard inputFD >= 0 else { throw SteamVaultZipError.unreadableFile(url.lastPathComponent) }
+        defer { _ = close(inputFD) }
+        let buffer = UnsafeMutableRawPointer.allocate(byteCount: chunkSize, alignment: 64)
+        defer { buffer.deallocate() }
+
         var total: UInt64 = 0
         var crc: UInt32 = 0xFFFFFFFF
         var hasher = SHA256()
         while true {
-            // Scope each Foundation Data allocation to one autorelease pool.
-            // Only one 256 KiB chunk is alive in the copy loop at a time.
-            let bytesRead = try autoreleasepool { () throws -> Int in
-                let data = try input.read(upToCount: chunkSize) ?? Data()
-                guard !data.isEmpty else { return 0 }
-                try output.write(contentsOf: data)
-                total += UInt64(data.count)
-                crc = updateCRC(crc, with: data)
-                hasher.update(data: data)
-                return data.count
+            let bytesRead = Darwin.read(inputFD, buffer, chunkSize)
+            if bytesRead < 0 {
+                if errno == EINTR { continue }
+                throw SteamVaultZipError.unreadableFile(url.lastPathComponent)
             }
             if bytesRead == 0 { break }
+            var written = 0
+            while written < bytesRead {
+                let count = Darwin.write(output.fileDescriptor, buffer.advanced(by: written), bytesRead - written)
+                if count < 0 {
+                    if errno == EINTR { continue }
+                    throw SteamVaultZipError.unreadableFile(url.lastPathComponent)
+                }
+                if count == 0 { throw SteamVaultZipError.unreadableFile(url.lastPathComponent) }
+                written += count
+            }
+            let bytes = UnsafeRawBufferPointer(start: buffer, count: bytesRead)
+            total += UInt64(bytesRead)
+            crc = updateCRC(crc, with: bytes)
+            hasher.update(bufferPointer: bytes)
             try onChunk(total)
         }
         let digest = hasher.finalize().map { String(format: "%02x", $0) }.joined()
         return (total, crc ^ 0xFFFFFFFF, digest)
     }
 
-    /// Resident memory for the current app process, used to stop an export
-    /// before it approaches the configured process safety ceiling.
+    /// Use iOS physical footprint rather than RSS, which can include reclaimable mapped pages.
     private static func residentMemoryBytes() -> UInt64? {
-        var info = mach_task_basic_info()
-        var count = mach_msg_type_number_t(MemoryLayout<mach_task_basic_info>.size) /
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size) /
             mach_msg_type_number_t(MemoryLayout<natural_t>.size)
         let result = withUnsafeMutablePointer(to: &info) { pointer in
             pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                task_info(mach_task_self_, task_flavor_t(MACH_TASK_BASIC_INFO), $0, &count)
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
             }
         }
         guard result == KERN_SUCCESS else { return nil }
-        return UInt64(info.resident_size)
+        return UInt64(info.phys_footprint)
     }
 
     private static func verify(entries: [Entry], archive: URL,
@@ -592,6 +602,15 @@ enum SteamVaultZip {
     private static func updateCRC(_ crc: UInt32, with data: Data) -> UInt32 {
         var value = crc
         for byte in data {
+            let index = Int((value ^ UInt32(byte)) & 0xFF)
+            value = crcTable[index] ^ (value >> 8)
+        }
+        return value
+    }
+
+    private static func updateCRC(_ crc: UInt32, with bytes: UnsafeRawBufferPointer) -> UInt32 {
+        var value = crc
+        for byte in bytes {
             let index = Int((value ^ UInt32(byte)) & 0xFF)
             value = crcTable[index] ^ (value >> 8)
         }
