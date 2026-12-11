@@ -54,19 +54,19 @@ enum SVCrashLog {
             let priorLog = (try? String(contentsOf: diagnosticURL, encoding: .utf8)) ?? "No diagnostic log was persisted."
             let report = [
                 "STEAMVAULT INTERRUPTED ZIP VALIDATION",
-                "Detected: \\(ISO8601DateFormatter().string(from: Date()))",
-                "Started: \\(ISO8601DateFormatter().string(from: state.startedAt))",
-                "Archive: \\(state.archive)",
-                "Last stage: \\(state.stage)",
-                "Last file: \\(state.currentFile.isEmpty ? "Not recorded" : state.currentFile)",
-                "Completed files at checkpoint: \\(state.completedFiles)",
-                "Last checkpoint: \\(ISO8601DateFormatter().string(from: state.lastUpdated))",
+                "Detected: \(ISO8601DateFormatter().string(from: Date()))",
+                "Started: \(ISO8601DateFormatter().string(from: state.startedAt))",
+                "Archive: \(state.archive)",
+                "Last stage: \(state.stage)",
+                "Last file: \(state.currentFile.isEmpty ? "Not recorded" : state.currentFile)",
+                "Completed files at checkpoint: \(state.completedFiles)",
+                "Last checkpoint: \(ISO8601DateFormatter().string(from: state.lastUpdated))",
                 "",
                 "Termination reason: Unknown. This confirms validation was left unfinished; it does not prove a crash or memory-pressure termination.",
                 "",
                 "PREVIOUS STEAMVAULT LOG",
                 priorLog
-            ].joined(separator: "\\n")
+            ].joined(separator: "\n")
             try? report.write(to: logURL, atomically: true, encoding: .utf8)
             try? FileManager.default.removeItem(at: validationMarker)
         }
