@@ -6,7 +6,17 @@ import Foundation
 /// export was interrupted; the report deliberately does not claim a cause.
 enum SVCrashLog {
     private static let markerName = "SV-export-active.json"
+    private static let validationMarkerName = "SV-validation-active.json"
     private static let logName = "SVcrash-log.txt"
+
+    private struct ValidationState: Codable {
+        var startedAt: Date
+        var archive: String
+        var stage: String
+        var currentFile: String
+        var completedFiles: Int
+        var lastUpdated: Date
+    }
 
     private struct ExportState: Codable {
         var startedAt: Date
@@ -24,10 +34,34 @@ enum SVCrashLog {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
     }
     private static var marker: URL { documents.appendingPathComponent(markerName) }
+    private static var validationMarker: URL { documents.appendingPathComponent(validationMarkerName) }
     static var logURL: URL { documents.appendingPathComponent(logName) }
     static var hasCrashLog: Bool { FileManager.default.fileExists(atPath: logURL.path) }
 
     static func beginSession() {
+        if let data = try? Data(contentsOf: validationMarker),
+           let state = try? JSONDecoder().decode(ValidationState.self, from: data) {
+            let diagnosticURL = documents.appendingPathComponent("Diagnostics", isDirectory: true)
+                .appendingPathComponent("SteamVault-log.txt")
+            let priorLog = (try? String(contentsOf: diagnosticURL, encoding: .utf8)) ?? "No diagnostic log was persisted."
+            let report = [
+                "STEAMVAULT INTERRUPTED ZIP VALIDATION",
+                "Detected: \\(ISO8601DateFormatter().string(from: Date()))",
+                "Started: \\(ISO8601DateFormatter().string(from: state.startedAt))",
+                "Archive: \\(state.archive)",
+                "Last stage: \\(state.stage)",
+                "Last file: \\(state.currentFile.isEmpty ? "Not recorded" : state.currentFile)",
+                "Completed files at checkpoint: \\(state.completedFiles)",
+                "Last checkpoint: \\(ISO8601DateFormatter().string(from: state.lastUpdated))",
+                "",
+                "Termination reason: Unknown. This confirms validation was left unfinished; it does not prove a crash or memory-pressure termination.",
+                "",
+                "PREVIOUS STEAMVAULT LOG",
+                priorLog
+            ].joined(separator: "\\n")
+            try? report.write(to: logURL, atomically: true, encoding: .utf8)
+            try? FileManager.default.removeItem(at: validationMarker)
+        }
         guard FileManager.default.fileExists(atPath: marker.path),
               let data = try? Data(contentsOf: marker),
               let state = try? JSONDecoder().decode(ExportState.self, from: data) else { return }
@@ -53,6 +87,32 @@ enum SVCrashLog {
         ].joined(separator: "\n")
         try? report.write(to: logURL, atomically: true, encoding: .utf8)
         try? FileManager.default.removeItem(at: marker)
+    }
+
+    static func beginValidation(archive: URL) {
+        let now = Date()
+        let state = ValidationState(startedAt: now, archive: archive.lastPathComponent,
+            stage: "Starting", currentFile: "", completedFiles: 0, lastUpdated: now)
+        persistValidation(state)
+    }
+
+    static func updateValidation(stage: String, currentFile: String = "", completedFiles: Int = 0) {
+        guard let data = try? Data(contentsOf: validationMarker),
+              var state = try? JSONDecoder().decode(ValidationState.self, from: data) else { return }
+        state.stage = stage
+        state.currentFile = currentFile
+        state.completedFiles = completedFiles
+        state.lastUpdated = Date()
+        persistValidation(state)
+    }
+
+    static func finishValidation() {
+        try? FileManager.default.removeItem(at: validationMarker)
+    }
+
+    private static func persistValidation(_ state: ValidationState) {
+        guard let data = try? JSONEncoder().encode(state) else { return }
+        try? data.write(to: validationMarker, options: .atomic)
     }
 
     static func beginExport(folder: URL, destination: URL, totalBytes: Int64, totalFiles: Int) {
