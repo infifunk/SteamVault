@@ -424,6 +424,11 @@ final class SteamLibraryViewModel: ObservableObject {
         return (entries, detected)
     }
 
+    func clearLocalArchiveVerification() {
+        localArchiveVerificationReport = nil
+        localArchiveVerificationError = nil
+    }
+
     func validateArchiveLocal(_ url: URL) async {
         guard beginArchiveCheck("local", url: url) else {
             localArchiveVerificationError = "Another verification or download is already running."
