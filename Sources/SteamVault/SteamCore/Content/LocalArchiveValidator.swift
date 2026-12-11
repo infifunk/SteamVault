@@ -38,9 +38,7 @@ enum LocalArchiveValidator {
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
-    private static func sha256(entry: SteamArchiveEntry, archive: URL) throws -> String {
-        let handle = try FileHandle(forReadingFrom: archive)
-        defer { try? handle.close() }
+    private static func sha256(entry: SteamArchiveEntry, handle: FileHandle) throws -> String {
         try handle.seek(toOffset: entry.dataOffset)
         var remaining = entry.uncompressedSize
         var hasher = SHA256()
@@ -97,9 +95,16 @@ enum LocalArchiveValidator {
 
         var matched = 0, missing = 0, corrupted = 0
         var matchedNames: [String] = [], missingNames: [String] = [], corruptedNames: [String] = []
-        for (key, localURL) in installedFiles.sorted(by: { $0.key < $1.key }) {
+        let orderedFiles = installedFiles.sorted(by: { $0.key < $1.key })
+        let archiveHandle = try FileHandle(forReadingFrom: archive)
+        defer { try? archiveHandle.close() }
+
+        for (index, pair) in orderedFiles.enumerated() {
             try Task.checkCancellation()
+            let (key, localURL) = pair
             let display = String(localURL.path.dropFirst(installedRoot.path.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            SVCrashLog.updateValidation(stage: "Comparing installed files",
+                currentFile: display, completedFiles: index, totalFiles: orderedFiles.count)
             guard let entry = archiveFiles[key] else {
                 missing += 1; missingNames.append(display); continue
             }
@@ -108,13 +113,15 @@ enum LocalArchiveValidator {
                 corrupted += 1; corruptedNames.append(display + " (size mismatch)"); continue
             }
             let localHash = try sha256(file: localURL)
-            let archiveHash = try sha256(entry: entry, archive: archive)
+            let archiveHash = try sha256(entry: entry, handle: archiveHandle)
             if localHash == archiveHash {
                 matched += 1; matchedNames.append(display)
             } else {
                 corrupted += 1; corruptedNames.append(display)
             }
         }
+        SVCrashLog.updateValidation(stage: "Comparing installed files",
+            currentFile: "", completedFiles: orderedFiles.count, totalFiles: orderedFiles.count)
         let unexpected = archiveFiles.keys.filter { installedFiles[$0] == nil }.sorted()
         return LocalArchiveVerificationReport(appID: appID, gameName: gameName,
             matched: matched, missing: missing, corrupted: corrupted, unexpected: unexpected.count,
