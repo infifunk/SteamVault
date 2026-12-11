@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 /// Records the active export independently of the app lifecycle. iOS does not
 /// reliably call applicationWillTerminate, and it does not expose a definitive
@@ -15,6 +16,8 @@ enum SVCrashLog {
         var stage: String
         var currentFile: String
         var completedFiles: Int
+        var totalFiles: Int
+        var peakRSSMB: Int64
         var lastUpdated: Date
     }
 
@@ -59,7 +62,9 @@ enum SVCrashLog {
                 "Archive: \(state.archive)",
                 "Last stage: \(state.stage)",
                 "Last file: \(state.currentFile.isEmpty ? "Not recorded" : state.currentFile)",
-                "Completed files at checkpoint: \(state.completedFiles)",
+                "Completed files at checkpoint: \(state.completedFiles)/\(state.totalFiles)",
+                "Peak resident memory at checkpoint: \(state.peakRSSMB) MiB (process high-water mark)",
+                "Elapsed before interruption: \(Int(state.lastUpdated.timeIntervalSince(state.startedAt))) seconds",
                 "Last checkpoint: \(ISO8601DateFormatter().string(from: state.lastUpdated))",
                 "",
                 "Termination reason: Unknown. This confirms validation was left unfinished; it does not prove a crash or memory-pressure termination.",
@@ -100,18 +105,30 @@ enum SVCrashLog {
     static func beginValidation(archive: URL) {
         let now = Date()
         let state = ValidationState(startedAt: now, archive: archive.lastPathComponent,
-            stage: "Starting", currentFile: "", completedFiles: 0, lastUpdated: now)
+            stage: "Starting", currentFile: "", completedFiles: 0, totalFiles: 0,
+            peakRSSMB: peakResidentMemoryMB(), lastUpdated: now)
         persistValidation(state)
     }
 
-    static func updateValidation(stage: String, currentFile: String = "", completedFiles: Int = 0) {
+    static func updateValidation(stage: String, currentFile: String = "",
+                                 completedFiles: Int = 0, totalFiles: Int = 0) {
         guard let data = try? Data(contentsOf: validationMarker),
               var state = try? JSONDecoder().decode(ValidationState.self, from: data) else { return }
         state.stage = stage
         state.currentFile = currentFile
         state.completedFiles = completedFiles
+        if totalFiles > 0 { state.totalFiles = totalFiles }
+        state.peakRSSMB = max(state.peakRSSMB, peakResidentMemoryMB())
         state.lastUpdated = Date()
         persistValidation(state)
+    }
+
+    /// Darwin reports ru_maxrss in bytes: this is the process lifetime peak,
+    /// not a live/current-memory reading.
+    private static func peakResidentMemoryMB() -> Int64 {
+        var usage = rusage()
+        guard getrusage(RUSAGE_SELF, &usage) == 0 else { return 0 }
+        return Int64(usage.ru_maxrss / 1_048_576)
     }
 
     static func finishValidation() {
