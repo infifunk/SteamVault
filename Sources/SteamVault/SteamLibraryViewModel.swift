@@ -408,7 +408,7 @@ final class SteamLibraryViewModel: ObservableObject {
         }.value
         guard !entries.isEmpty else { throw SteamArchiveValidationError.malformed("archive contains no files") }
         let candidates = libraryApps.filter { app in
-            let idSuffix = "[\\(app.appID)]"
+            let idSuffix = "[\(app.appID)]"
             let install = SteamInstallFiles.safeFolderName(app.installDir.isEmpty ? app.name : app.installDir)
             return entries.contains { entry in
                 let first = entry.path.split(separator: "/").first.map(String.init) ?? ""
@@ -438,7 +438,7 @@ final class SteamLibraryViewModel: ObservableObject {
         defer { finishArchiveCheck(url, accessed: accessed) }
         localArchiveVerificationReport = nil
         localArchiveVerificationError = nil
-        SteamLog.event(code: "ZIP-LOCAL", message: "Local-only ZIP comparison started", details: "archive=\\(url.lastPathComponent)")
+        SteamLog.event(code: "ZIP-LOCAL", message: "Local-only ZIP comparison started", details: "archive=\(url.lastPathComponent)")
         do {
             let (entries, detected) = try await archiveContext(url)
             guard let root = gameRootURL(appID: detected.appID),
@@ -454,11 +454,11 @@ final class SteamLibraryViewModel: ObservableObject {
             }.value
             localArchiveVerificationReport = report
             SteamLog.event(code: "ZIP-LOCAL", message: "Local-only ZIP comparison completed",
-                details: "appID=\\(report.appID); matched=\\(report.matched); missing=\\(report.missing); corrupted=\\(report.corrupted); unexpected=\\(report.unexpected)")
+                details: "appID=\(report.appID); matched=\(report.matched); missing=\(report.missing); corrupted=\(report.corrupted); unexpected=\(report.unexpected)")
         } catch {
-            localArchiveVerificationError = "[\\(SteamSignIn.errorID(error))] \\(error.localizedDescription)"
+            localArchiveVerificationError = "[\(SteamSignIn.errorID(error))] \(error.localizedDescription)"
             SteamLog.event(code: "ZIP-LOCAL", severity: .error, message: "Local-only ZIP comparison failed",
-                details: "errorID=\\(SteamSignIn.errorID(error)); reason=\\(SteamSignIn.reason(error))")
+                details: "errorID=\(SteamSignIn.errorID(error)); reason=\(SteamSignIn.reason(error))")
         }
     }
 
@@ -471,7 +471,7 @@ final class SteamLibraryViewModel: ObservableObject {
         defer { finishArchiveCheck(url, accessed: accessed) }
         archiveVerificationReport = nil
         archiveVerificationError = nil
-        SteamLog.event(code: "ZIP-VERIFY", message: "Steam-only ZIP verification started", details: "archive=\\(url.lastPathComponent)")
+        SteamLog.event(code: "ZIP-VERIFY", message: "Steam-only ZIP verification started", details: "archive=\(url.lastPathComponent)")
         do {
             let (entries, detected) = try await archiveContext(url)
             updateArchiveProgress("Fetching Steam depot manifests…", 0, 0)
@@ -486,12 +486,12 @@ final class SteamLibraryViewModel: ObservableObject {
             }
             archiveVerificationReport = report
             SteamLog.event(code: "ZIP-VERIFY", message: "Steam-only ZIP verification completed",
-                details: "appID=\\(report.appID); matched=\\(report.matched); missing=\\(report.missing); corrupted=\\(report.corrupted); unexpected=\\(report.unexpected)")
+                details: "appID=\(report.appID); matched=\(report.matched); missing=\(report.missing); corrupted=\(report.corrupted); unexpected=\(report.unexpected)")
         } catch {
             let errorID = SteamSignIn.errorID(error)
-            archiveVerificationError = "[\\(errorID)] \\(error.localizedDescription)"
+            archiveVerificationError = "[\(errorID)] \(error.localizedDescription)"
             SteamLog.event(code: "ZIP-VERIFY", severity: .error, message: "Steam-only ZIP verification failed",
-                details: "errorID=\\(errorID); reason=\\(SteamSignIn.reason(error))")
+                details: "errorID=\(errorID); reason=\(SteamSignIn.reason(error))")
         }
     }
 
