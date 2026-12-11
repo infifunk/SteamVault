@@ -1590,6 +1590,31 @@ private struct GameFilesBrowserScreen: View {
     }
 }
 
+private struct ZipImportDocumentPicker: UIViewControllerRepresentable {
+    let onPick: (URL) -> Void
+    let onCancel: () -> Void
+    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick, onCancel: onCancel) }
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.zip], asCopy: true)
+        picker.delegate = context.coordinator
+        picker.allowsMultipleSelection = false
+        return picker
+    }
+    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        private let onPick: (URL) -> Void
+        private let onCancel: () -> Void
+        init(onPick: @escaping (URL) -> Void, onCancel: @escaping () -> Void) {
+            self.onPick = onPick; self.onCancel = onCancel
+        }
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            guard let url = urls.first else { onCancel(); return }
+            onPick(url)
+        }
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { onCancel() }
+    }
+}
+
 private struct ZipExportDocumentPicker: UIViewControllerRepresentable {
     let urls: [URL]
 
@@ -1909,15 +1934,15 @@ private struct ZIPValidatorScreen: View {
         }
         .scrollContentBackground(.hidden)
         .background(SteamVaultBackdrop())
-        .fileImporter(isPresented:$isImporting, allowedContentTypes:[.zip], allowsMultipleSelection:false) { result in
-            switch result {
-            case .success(let urls):
-                guard let url = urls.first else { return }
+        .sheet(isPresented: $isImporting) {
+            ZipImportDocumentPicker { url in
+                isImporting = false
                 archiveName = url.lastPathComponent
                 Task { await library.validateArchive(url) }
-            case .failure:
-                archiveName = nil
+            } onCancel: {
+                isImporting = false
             }
+            .ignoresSafeArea()
         }
     }
 }
