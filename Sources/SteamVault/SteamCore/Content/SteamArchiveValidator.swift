@@ -181,7 +181,7 @@ enum SteamArchiveReader {
                 pread(fd, $0.baseAddress, amount, off_t(entry.dataOffset + offset))
             }
             guard readCount == amount else {
-                throw SteamArchiveValidationError.malformed("truncated ZIP entry: \\(entry.path)")
+                throw SteamArchiveValidationError.malformed("truncated ZIP entry: \(entry.path)")
             }
             crc = buffer.withUnsafeBytes {
                 UInt32(truncatingIfNeeded: crc32(uLong(crc), $0.bindMemory(to: Bytef.self).baseAddress, uInt(amount)))
