@@ -40,6 +40,26 @@ struct SteamArchiveEntry: Sendable {
 }
 
 enum SteamArchiveReader {
+    /// pread may legally return a short read. Fill the requested buffer unless
+    /// EOF or a non-retryable POSIX error is encountered.
+    private static func readFully(fd: Int32, buffer: inout [UInt8], count: Int, offset: UInt64) -> Bool {
+        var completed = 0
+        while completed < count {
+            let result = buffer.withUnsafeMutableBytes { raw -> Int in
+                guard let base = raw.baseAddress else { return -1 }
+                return pread(fd, base.advanced(by: completed), count - completed,
+                             off_t(offset + UInt64(completed)))
+            }
+            if result < 0 {
+                if errno == EINTR { continue }
+                return false
+            }
+            if result == 0 { return false }
+            completed += result
+        }
+        return true
+    }
+
     private static func u16(_ d: Data, _ o: Int) -> UInt16 { UInt16(d[o]) | UInt16(d[o+1]) << 8 }
     private static func u32(_ d: Data, _ o: Int) -> UInt32 {
         UInt32(d[o]) | UInt32(d[o+1]) << 8 | UInt32(d[o+2]) << 16 | UInt32(d[o+3]) << 24
@@ -146,6 +166,8 @@ enum SteamArchiveReader {
         var results = [Bool](repeating: false, count: chunks.count)
         for (index, chunk) in chunks.enumerated() {
             if index % 16 == 0 { try Task.checkCancellation() }
+            SVCrashLog.updateValidation(stage: "Verifying Steam depot chunks",
+                currentFile: entry.path, completedFiles: index, totalFiles: chunks.count)
             let length = UInt64(chunk.uncompressedSize)
             guard chunk.sha.count == Int(CC_SHA1_DIGEST_LENGTH), length > 0,
                   chunk.offset <= entry.uncompressedSize,
@@ -158,10 +180,11 @@ enum SteamArchiveReader {
                 try Task.checkCancellation()
                 let amount = Int(min(UInt64(bufferSize), length - consumed))
                 var buffer = [UInt8](repeating: 0, count: amount)
-                let readCount = buffer.withUnsafeMutableBytes {
-                    pread(fd, $0.baseAddress, amount, off_t(entry.dataOffset + chunk.offset + consumed))
+                guard readFully(fd: fd, buffer: &buffer, count: amount,
+                                offset: entry.dataOffset + chunk.offset + consumed) else {
+                    valid = false
+                    break
                 }
-                guard readCount == amount else { valid = false; break }
                 buffer.withUnsafeBytes { _ = CC_SHA1_Update(&context, $0.baseAddress, CC_LONG(amount)) }
                 consumed += UInt64(amount)
             }
@@ -177,10 +200,8 @@ enum SteamArchiveReader {
             try Task.checkCancellation()
             let amount = Int(min(UInt64(bufferSize), entry.compressedSize - offset))
             var buffer = [UInt8](repeating: 0, count: amount)
-            let readCount = buffer.withUnsafeMutableBytes {
-                pread(fd, $0.baseAddress, amount, off_t(entry.dataOffset + offset))
-            }
-            guard readCount == amount else {
+            guard readFully(fd: fd, buffer: &buffer, count: amount,
+                            offset: entry.dataOffset + offset) else {
                 throw SteamArchiveValidationError.malformed("truncated ZIP entry: \(entry.path)")
             }
             crc = buffer.withUnsafeBytes {
