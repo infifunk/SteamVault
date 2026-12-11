@@ -1012,6 +1012,16 @@ private struct SettingsScreen: View {
     @Binding var theme: String
     @Binding var visualTheme: String
     @Binding var navigationStyle: String
+    private func softReset() {
+        SteamSignIn.signOut()
+        library.resetInMemoryState()
+        SteamLog.setEnabled(false)
+        theme = VaultTheme.system.rawValue
+        visualTheme = VaultVisualTheme.steam.rawValue
+        navigationStyle = "Tabs"
+        UserDefaults.standard.set(false, forKey: "steamvault.onboarding.completed")
+    }
+
     var body: some View {
         List {
             Section("Navigation") {
@@ -1049,13 +1059,13 @@ private struct SettingsScreen: View {
                 Text("Off by default. Records Steam login, network, download and verification events locally. Credentials and tokens are never logged.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            Section("Onboarding") {
-                Button {
-                    UserDefaults.standard.set(false, forKey: "steamvault.onboarding.completed")
+            Section("App Reset") {
+                Button(role: .destructive) {
+                    softReset()
                 } label: {
-                    Label("Reset Onboarding State", systemImage: "arrow.counterclockwise")
+                    Label("Soft Reset SteamVault", systemImage: "arrow.counterclockwise")
                 }
-                Text("Shows the Welcome to SteamVault startup onboarding again. Your diagnostic logs, downloaded game files, Steam sign-in, and other settings are left untouched.")
+                Text("Signs out of Steam, turns diagnostic logging off, restores default appearance and preferences, and shows the startup onboarding again. Downloaded game files, exports, caches, and existing diagnostic logs are not deleted.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             Section("Credits") {
