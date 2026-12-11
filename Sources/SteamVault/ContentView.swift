@@ -1842,94 +1842,147 @@ private struct ZIPValidatorScreen: View {
     @ObservedObject var library: SteamLibraryViewModel
     @State private var isImporting = false
     @State private var archiveName: String?
+    @State private var archiveURL: URL?
+
+    private var isBusy: Bool { library.isArchiveVerifying }
+    private var percent: Int {
+        guard library.archiveVerificationTotalFiles > 0 else { return 0 }
+        return min(100, Int(Double(library.archiveVerificationCompletedFiles) /
+            Double(library.archiveVerificationTotalFiles) * 100))
+    }
 
     var body: some View {
         List {
             Section {
-                VStack(alignment:.leading, spacing:10) {
-                    Image(systemName:"checkmark.seal").font(.system(size:38)).foregroundStyle(.blue)
-                    Text("Verify ZIP Against Storage & Steam").font(.title2.bold())
-                    Text("Choose a SteamVault game ZIP. SteamVault compares it with the installed game in Storage and independently checks it against Steam depot manifests. The ZIP is read in place; nothing is extracted, repaired, or changed.")
+                VStack(alignment: .leading, spacing: 12) {
+                    Image(systemName: "checkmark.seal").font(.system(size: 38)).foregroundStyle(.blue)
+                    Text("Independent ZIP Verification").font(.title2.bold())
+                    Text("Run either comparison independently. Local comparison checks the ZIP against files installed in SteamVault Storage. Steam verification checks it against official Steam depot manifests and chunks.")
                         .font(.footnote).foregroundStyle(.secondary)
                     Button { isImporting = true } label: {
-                        Label("Choose Game ZIP", systemImage:"doc.badge.plus")
-                            .frame(maxWidth:.infinity).padding(.vertical,8)
+                        Label("Choose Game ZIP", systemImage: "doc.badge.plus")
+                            .frame(maxWidth: .infinity).padding(.vertical, 8)
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(library.isArchiveVerifying || library.libraryApps.isEmpty)
+                    .disabled(isBusy || library.libraryApps.isEmpty)
+                    if let archiveName {
+                        Label(archiveName, systemImage: "doc.zipper")
+                            .font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                    }
                     if library.libraryApps.isEmpty {
                         Text("Sign in to Steam and refresh your library to identify the game.")
                             .font(.footnote).foregroundStyle(.orange)
                     }
-                }.padding(.vertical,8)
+                }.padding(.vertical, 8)
             }
-            if let archiveName { Section("Selected Archive") { LabeledContent("File", value:archiveName) } }
-            if library.isArchiveVerifying {
-                Section("Verification") {
-                    ProgressView()
-                    Text("Comparing ZIP contents with installed files and Steam depot records…")
-                        .font(.footnote).foregroundStyle(.secondary)
+
+            Section("Run a comparison") {
+                Button {
+                    guard let archiveURL else { return }
+                    Task { await library.validateArchiveLocal(archiveURL) }
+                } label: {
+                    Label("Compare ZIP to Local Files", systemImage: "internaldrive")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .disabled(archiveURL == nil || isBusy)
+                .foregroundStyle(isBusy ? .secondary : .primary)
+
+                Button {
+                    guard let archiveURL else { return }
+                    Task { await library.validateArchiveSteam(archiveURL) }
+                } label: {
+                    Label("Verify ZIP Against Steam", systemImage: "checkmark.seal")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .disabled(archiveURL == nil || isBusy)
+                .foregroundStyle(isBusy ? .secondary : .primary)
+
+                if isBusy {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text(library.archiveVerificationMode == "local" ? "Local comparison running" : "Steam depot verification running")
+                                .font(.subheadline.weight(.semibold))
+                            Spacer()
+                            Text("\\(percent)%").font(.subheadline.monospacedDigit().weight(.bold))
+                        }
+                        ProgressView(value: Double(percent), total: 100)
+                            .tint(.accentColor)
+                        if library.archiveVerificationTotalFiles > 0 {
+                            Text("Files checked: \\(library.archiveVerificationCompletedFiles) / \\(library.archiveVerificationTotalFiles)")
+                                .font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            Text("Preparing verification…").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Text("Currently checking")
+                            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Text(library.archiveVerificationCurrentFile.isEmpty ? "Preparing…" : library.archiveVerificationCurrentFile)
+                            .font(.caption.monospaced()).textSelection(.enabled).lineLimit(3)
+                    }
+                    .padding(.vertical, 6)
+                }
+                if isBusy {
+                    Text("The other verification is locked until this check finishes.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
+
             if let error = library.localArchiveVerificationError {
-                Section("Installed-File Comparison Incomplete") {
-                    Label("Local comparison could not complete", systemImage:"exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Section("Local Comparison Incomplete") {
+                    Label("Local comparison could not complete", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     Text(error).font(.footnote).foregroundStyle(.secondary)
                 }
             }
             if let report = library.localArchiveVerificationReport {
-                Section("Installed-File Comparison") {
+                Section("Local File Comparison") {
                     Label(report.passed ? "PASS · Matches installed game" : "FAIL · Differences found",
-                          systemImage:report.passed ? "checkmark.seal.fill" : "xmark.octagon.fill")
+                          systemImage: report.passed ? "checkmark.seal.fill" : "xmark.octagon.fill")
                         .foregroundStyle(report.passed ? .green : .red)
-                    LabeledContent("Game", value:report.gameName)
-                    LabeledContent("Steam App ID", value:String(report.appID))
-                    LabeledContent("Matched files", value:String(report.matched))
-                    LabeledContent("Missing files", value:String(report.missing))
-                    LabeledContent("Corrupted files", value:String(report.corrupted))
-                    LabeledContent("Unexpected files", value:String(report.unexpected))
+                    LabeledContent("Game", value: report.gameName)
+                    LabeledContent("Matched files", value: String(report.matched))
+                    LabeledContent("Missing files", value: String(report.missing))
+                    LabeledContent("Corrupted files", value: String(report.corrupted))
+                    LabeledContent("Unexpected files", value: String(report.unexpected))
                 }
                 if !report.missingFiles.isEmpty {
-                    Section("Missing From ZIP") { ForEach(report.missingFiles,id:\.self) { Text($0).font(.caption).textSelection(.enabled) } }
+                    Section("Missing From ZIP") { ForEach(report.missingFiles, id: \.self) { Text($0).font(.caption).textSelection(.enabled) } }
                 }
                 if !report.corruptedFiles.isEmpty {
-                    Section("Different From Installed") { ForEach(report.corruptedFiles,id:\.self) { Text($0).font(.caption).textSelection(.enabled) } }
+                    Section("Different From Installed") { ForEach(report.corruptedFiles, id: \.self) { Text($0).font(.caption).textSelection(.enabled) } }
                 }
                 if !report.unexpectedFiles.isEmpty {
-                    Section("Not In Installed Game") { ForEach(report.unexpectedFiles,id:\.self) { Text($0).font(.caption).textSelection(.enabled) } }
+                    Section("Not In Installed Game") { ForEach(report.unexpectedFiles, id: \.self) { Text($0).font(.caption).textSelection(.enabled) } }
                 }
             }
+
             if let error = library.archiveVerificationError {
-                Section("Steam Manifest Verification Incomplete") {
-                    Label("Steam verification could not complete", systemImage:"exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Section("Steam Verification Incomplete") {
+                    Label("Steam verification could not complete", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     Text(error).font(.footnote).foregroundStyle(.secondary)
-                    Text("This does not change the separate installed-file comparison result.")
-                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
             if let report = library.archiveVerificationReport {
-                Section("Steam Manifest Comparison") {
+                Section("Steam Depot Comparison") {
                     Label(report.passed ? "PASS · Matches Steam records" : "FAIL · Differences found",
-                          systemImage:report.passed ? "checkmark.seal.fill" : "xmark.octagon.fill")
+                          systemImage: report.passed ? "checkmark.seal.fill" : "xmark.octagon.fill")
                         .foregroundStyle(report.passed ? .green : .red)
-                    LabeledContent("Game", value:report.gameName)
-                    LabeledContent("Steam App ID", value:String(report.appID))
-                    LabeledContent("Matched files", value:String(report.matched))
-                    LabeledContent("Missing files", value:String(report.missing))
-                    LabeledContent("Corrupted files", value:String(report.corrupted))
-                    LabeledContent("Unexpected files", value:String(report.unexpected))
-                    LabeledContent("Depot manifests", value:String(report.depotRecords.count))
+                    LabeledContent("Game", value: report.gameName)
+                    LabeledContent("Steam App ID", value: String(report.appID))
+                    LabeledContent("Matched files", value: String(report.matched))
+                    LabeledContent("Missing files", value: String(report.missing))
+                    LabeledContent("Corrupted files", value: String(report.corrupted))
+                    LabeledContent("Unexpected files", value: String(report.unexpected))
+                    LabeledContent("Depot manifests", value: String(report.depotRecords.count))
                 }
                 if !report.missingFiles.isEmpty {
-                    Section("Missing From Steam Records") { ForEach(report.missingFiles,id:\.self) { Text($0).font(.caption).textSelection(.enabled) } }
+                    Section("Missing From Steam") { ForEach(report.missingFiles, id: \.self) { Text($0).font(.caption).textSelection(.enabled) } }
                 }
                 if !report.corruptedFiles.isEmpty {
-                    Section("Different From Steam Records") { ForEach(report.corruptedFiles,id:\.self) { Text($0).font(.caption).textSelection(.enabled) } }
+                    Section("Different From Steam") { ForEach(report.corruptedFiles, id: \.self) { Text($0).font(.caption).textSelection(.enabled) } }
                 }
                 if !report.unexpectedFiles.isEmpty {
-                    Section("Not In Steam Records") { ForEach(report.unexpectedFiles,id:\.self) { Text($0).font(.caption).textSelection(.enabled) } }
+                    Section("Not In Steam Records") { ForEach(report.unexpectedFiles, id: \.self) { Text($0).font(.caption).textSelection(.enabled) } }
                 }
-                Section("Manifest Records") { ForEach(report.depotRecords,id:\.self) { Text($0).font(.caption.monospaced()) } }
+                Section("Manifest Records") { ForEach(report.depotRecords, id: \.self) { Text($0).font(.caption.monospaced()) } }
             }
         }
         .scrollContentBackground(.hidden)
@@ -1938,7 +1991,8 @@ private struct ZIPValidatorScreen: View {
             ZipImportDocumentPicker { url in
                 isImporting = false
                 archiveName = url.lastPathComponent
-                Task { await library.validateArchive(url) }
+                archiveURL = url
+                library.localArchiveVerificationReport = nil
             } onCancel: {
                 isImporting = false
             }
