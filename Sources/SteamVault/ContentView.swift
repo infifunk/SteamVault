@@ -2066,7 +2066,7 @@ private struct ZIPValidatorScreen: View {
                 isImporting = false
                 archiveName = url.lastPathComponent
                 archiveURL = url
-                library.localArchiveVerificationReport = nil
+                library.clearLocalArchiveVerification()
             } onCancel: {
                 isImporting = false
             }
