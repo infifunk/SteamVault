@@ -38,6 +38,14 @@ enum SVCrashLog {
     static var logURL: URL { documents.appendingPathComponent(logName) }
     static var hasCrashLog: Bool { FileManager.default.fileExists(atPath: logURL.path) }
 
+
+    /// Clears crash reports and every marker that could recreate one on next launch.
+    static func clearAll() {
+        try? FileManager.default.removeItem(at: logURL)
+        try? FileManager.default.removeItem(at: marker)
+        try? FileManager.default.removeItem(at: validationMarker)
+    }
+
     static func beginSession() {
         if let data = try? Data(contentsOf: validationMarker),
            let state = try? JSONDecoder().decode(ValidationState.self, from: data) {
