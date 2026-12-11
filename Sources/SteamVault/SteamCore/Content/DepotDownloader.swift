@@ -99,8 +99,16 @@ final class DepotDownloader {
                        entries: [SteamArchiveEntry], ownedDepots: Set<UInt32>) async throws -> SteamArchiveVerificationReport {
         var app = sourceApp
         let depots = app.installDepots(ownedDLC: ownedDepots)
-        guard !depots.isEmpty else { throw SteamError.depotNotFound(app.appID) }
+        SteamLog.event(code: "ZIP-DEPOT", message: "Steam depot verification initialized",
+            details: "appID=\(app.appID); game=\(app.name); selectedDepots=\(depots.map { String($0.depotID) }.joined(separator: ",")); ownedDepotCount=\(ownedDepots.count); archive=\(archive.lastPathComponent); entries=\(entries.count)")
+        guard !depots.isEmpty else {
+            SteamLog.event(code: "ZIP-DEPOT", severity: .error, message: "No install depots selected", details: "appID=\(app.appID)")
+            throw SteamError.depotNotFound(app.appID)
+        }
+        SteamLog.event(code: "ZIP-DEPOT", message: "Discovering Steam content servers", details: "appID=\(app.appID); cellID=\(session.cellID)")
         let hosts = try await contentServers(appID: app.appID)
+        SteamLog.event(code: "ZIP-DEPOT", message: "Steam content server discovery completed",
+            details: "appID=\(app.appID); hostCount=\(hosts.count); hosts=\(hosts.map { URL(string: $0)?.host ?? "invalid-host" }.joined(separator: ","))")
         guard !hosts.isEmpty else { throw SteamError.chunkDownloadFailed("No Steam content servers are available.") }
 
         var expected = Set<String>()
@@ -111,13 +119,25 @@ final class DepotDownloader {
         var finalFiles: [String: (String, DepotManifest.FileEntry)] = [:]
         for depot in depots {
             try Task.checkCancellation()
-            guard let gid = depot.manifestID(app.branch) else { continue }
-            let key = try await depotKey(depotID: depot.depotID, appID: app.appID)
+            guard let gid = depot.manifestID(app.branch) else {
+                SteamLog.event(code: "ZIP-DEPOT", severity: .warning, message: "Depot skipped: no manifest ID",
+                    details: "appID=\(app.appID); depotID=\(depot.depotID); branch=\(app.branch)")
+                continue
+            }
             let contentAppID = !app.freeToDownload ? (depot.fromApp ?? app.appID) : app.appID
+            SteamLog.event(code: "ZIP-DEPOT", message: "Requesting depot decryption key",
+                details: "appID=\(contentAppID); gameAppID=\(app.appID); depotID=\(depot.depotID); manifestID=\(gid)")
+            let key = try await depotKey(depotID: depot.depotID, appID: app.appID)
+            SteamLog.event(code: "ZIP-DEPOT", message: "Depot key acquired",
+                details: "appID=\(contentAppID); depotID=\(depot.depotID); keyBytes=\(key.count)")
+            SteamLog.event(code: "ZIP-DEPOT", message: "Fetching depot manifest",
+                details: "appID=\(contentAppID); depotID=\(depot.depotID); manifestID=\(gid); branch=\(app.branch)")
             let manifest = try await fetchManifest(depotID: depot.depotID, appID: contentAppID,
                 manifestGID: gid, key: key, hosts: hosts,
                 branch: depot.hasOwnManifest(app.branch) ? app.branch : nil)
             checkedDepots.append("\(depot.depotID):\(gid)")
+            SteamLog.event(code: "ZIP-DEPOT", message: "Depot manifest ready",
+                details: "appID=\(contentAppID); depotID=\(depot.depotID); manifestID=\(gid); files=\(manifest.files.count)")
             for file in manifest.files where !file.isDirectory && file.flags & 0x200 == 0 {
                 guard let relative = SteamInstallFiles.safeRelativePath(file.filename, folded: &folded) else { continue }
                 let normalized = relative.replacingOccurrences(of: "\\", with: "/").lowercased()
@@ -202,9 +222,14 @@ final class DepotDownloader {
             guard entry.uncompressedSize == file.size else {
                 corrupted += 1; corruptedNames.append(relative + " (size mismatch)"); continue
             }
+            SteamLog.event(code: "ZIP-FILE", message: "Verifying archive file against depot chunks",
+                details: "path=\(relative); depotChunks=\(file.chunks.count); bytes=\(file.size); zipOffset=\(entry.dataOffset); zipBytes=\(entry.compressedSize)")
             let checks = try await Task.detached(priority:.userInitiated) {
                 try SteamArchiveReader.verify(entry, archive: archive, chunks: file.chunks)
             }.value
+            let passedChunks = checks.filter { $0 }.count
+            SteamLog.event(code: "ZIP-FILE", message: "Depot chunk verification finished",
+                details: "path=\(relative); passed=\(passedChunks); total=\(checks.count); crcChecked=true")
             let fileMatches = file.size == 0
                 ? entry.uncompressedSize == 0 && checks.isEmpty
                 : !checks.isEmpty && checks.allSatisfy({ $0 })
@@ -215,6 +240,8 @@ final class DepotDownloader {
             }
         }
         let unexpectedNames = archiveByPath.keys.filter { !expected.contains($0) }.sorted()
+        SteamLog.event(code: "ZIP-DEPOT", message: "Steam depot verification summary",
+            details: "appID=\(app.appID); depots=\(checkedDepots.joined(separator: ",")); matched=\(matched); missing=\(missing); corrupted=\(corrupted); unexpected=\(unexpectedNames.count)")
         return SteamArchiveVerificationReport(appID:app.appID, gameName:app.name,
             matched:matched, missing:missing, corrupted:corrupted, unexpected:unexpectedNames.count,
             depotRecords:checkedDepots, matchedFiles:matchedNames, missingFiles:missingNames,
@@ -1039,6 +1066,8 @@ final class DepotDownloader {
         let cacheFolder = manifestCacheFolder
         let cacheFile = cacheFolder?.appendingPathComponent(Self.manifestCacheName(depotID: depotID, manifestGID: manifestGID, key: key))
         if let cacheFile, FileManager.default.fileExists(atPath: cacheFile.path) {
+            SteamLog.event(code: "ZIP-MANIFEST", message: "Depot manifest cache hit",
+                details: "depotID=\(depotID); manifestID=\(manifestGID); cacheFile=\(cacheFile.lastPathComponent)")
             let parseStarted = Date()
             let depotCache = depotCache
             let manifest = await Task.detached(priority: .userInitiated) { () -> DepotManifest? in
@@ -1055,6 +1084,8 @@ final class DepotDownloader {
             }
             try? FileManager.default.removeItem(at: cacheFile)
         }
+        SteamLog.event(code: "ZIP-MANIFEST", message: "Depot manifest cache miss",
+            details: "appID=\(appID); depotID=\(depotID); manifestID=\(manifestGID); hostCount=\(hosts.count)")
         let fetchStarted = Date()
         var requestCode = try await manifestRequestCode(depotID: depotID, appID: appID, manifestGID: manifestGID, branch: branch)
         var lastError: Error = SteamError.manifestFetchFailed("No content server returned the manifest.")
@@ -1082,12 +1113,16 @@ final class DepotDownloader {
                 let code = requestCode == 0 ? "" : "/\(requestCode)"
                 do {
                     let raw: Data
+                    SteamLog.event(code: "ZIP-MANIFEST", message: "Requesting depot manifest from CDN",
+                        details: "depotID=\(depotID); manifestID=\(manifestGID); host=\(URL(string: host)?.host ?? "unknown"); round=\(round + 1); requestCodePresent=\(requestCode != 0); authTokenPresent=\(!auth.isEmpty)")
                     do {
                         raw = try await Self.download("\(host)/depot/\(depotID)/manifest/\(manifestGID)/5\(code)\(auth)")
                     } catch SteamError.contentHTTP(let status) where (status == 401 || status == 403) && round == 0 {
                         auth = await cdnAuthFragment(depotID: depotID, appID: appID, host: host, refresh: true)
                         raw = try await Self.download("\(host)/depot/\(depotID)/manifest/\(manifestGID)/5\(code)\(auth)")
                     }
+                    SteamLog.event(code: "ZIP-MANIFEST", message: "Depot manifest downloaded",
+                        details: "depotID=\(depotID); manifestID=\(manifestGID); host=\(URL(string: host)?.host ?? "unknown"); bytes=\(raw.count)")
                     manifestStats.fetched += 1
                     manifestStats.bytes += raw.count
                     manifestStats.fetchSeconds += Date().timeIntervalSince(fetchStarted)
