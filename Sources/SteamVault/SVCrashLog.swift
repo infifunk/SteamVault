@@ -16,8 +16,8 @@ enum SVCrashLog {
         var stage: String
         var currentFile: String
         var completedFiles: Int
-        var totalFiles: Int
-        var peakRSSMB: Int64
+        var totalFiles: Int?
+        var peakRSSMB: Int64?
         var lastUpdated: Date
     }
 
@@ -62,8 +62,8 @@ enum SVCrashLog {
                 "Archive: \(state.archive)",
                 "Last stage: \(state.stage)",
                 "Last file: \(state.currentFile.isEmpty ? "Not recorded" : state.currentFile)",
-                "Completed files at checkpoint: \(state.completedFiles)/\(state.totalFiles)",
-                "Peak resident memory at checkpoint: \(state.peakRSSMB) MiB (process high-water mark)",
+                "Completed files at checkpoint: \(state.completedFiles)/\(state.totalFiles ?? 0)",
+                "Peak resident memory at checkpoint: \(state.peakRSSMB ?? 0) MiB (process high-water mark)",
                 "Elapsed before interruption: \(Int(state.lastUpdated.timeIntervalSince(state.startedAt))) seconds",
                 "Last checkpoint: \(ISO8601DateFormatter().string(from: state.lastUpdated))",
                 "",
@@ -118,7 +118,7 @@ enum SVCrashLog {
         state.currentFile = currentFile
         state.completedFiles = completedFiles
         if totalFiles > 0 { state.totalFiles = totalFiles }
-        state.peakRSSMB = max(state.peakRSSMB, peakResidentMemoryMB())
+        state.peakRSSMB = max(state.peakRSSMB ?? 0, peakResidentMemoryMB())
         state.lastUpdated = Date()
         persistValidation(state)
     }
