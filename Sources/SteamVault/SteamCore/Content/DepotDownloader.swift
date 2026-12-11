@@ -220,6 +220,7 @@ final class DepotDownloader {
             try Task.checkCancellation()
             let (relative, file) = value
             progress(relative, fileIndex, orderedFinalFiles.count)
+            defer { progress(relative, fileIndex + 1, orderedFinalFiles.count) }
             guard let entry = archiveByPath[keyPath] else {
                 missing += 1; missingNames.append(relative); continue
             }
