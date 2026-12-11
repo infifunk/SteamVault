@@ -3,7 +3,7 @@ import UIKit
 import UniformTypeIdentifiers
 
 // Version Identifier
-private let steamVaultDisplayVersion = "0.2.11"
+private let steamVaultDisplayVersion = "0.3.1"
 
 private enum VaultTab: Hashable { case library, downloads, zipValidator, storage, settings }
 private enum VaultTheme: String, CaseIterable, Identifiable {
@@ -26,7 +26,7 @@ private enum VaultVisualTheme: String, CaseIterable, Identifiable {
 
     func accent(for scheme: ColorScheme) -> Color {
         switch self {
-        case .steam: return Color(red: 0.18, green: 0.62, blue: 0.91)
+        case .steam: return scheme == .dark ? Color(red: 0.40, green: 0.75, blue: 0.96) : Color(red: 0.10, green: 0.62, blue: 1.0)
         case .xbox: return scheme == .dark ? Color(red: 0.34, green: 0.86, blue: 0.36) : Color(red: 0.08, green: 0.48, blue: 0.16)
         case .amethyst: return scheme == .dark ? Color(red: 0.78, green: 0.58, blue: 1.0) : Color(red: 0.43, green: 0.22, blue: 0.72)
         }
@@ -457,17 +457,16 @@ private struct SteamVaultBackdrop: View {
 
     @ViewBuilder private func steamBackground(geometry: GeometryProxy) -> some View {
         ZStack {
-            Color(uiColor: .systemBackground)
             LinearGradient(colors: isDark
-                ? [Color(red: 0.025, green: 0.075, blue: 0.16), Color(red: 0.035, green: 0.16, blue: 0.27), Color(red: 0.025, green: 0.09, blue: 0.19)]
-                : [Color(red: 0.91, green: 0.97, blue: 1), Color(red: 0.82, green: 0.94, blue: 0.99), Color(red: 0.91, green: 0.96, blue: 1)],
+                ? [Color(red: 0.055, green: 0.063, blue: 0.082), Color(red: 0.105, green: 0.157, blue: 0.220), Color(red: 0.165, green: 0.278, blue: 0.365)]
+                : [Color(red: 0.965, green: 0.976, blue: 0.988), Color(red: 0.885, green: 0.925, blue: 0.957), Color(red: 0.945, green: 0.965, blue: 0.980)],
                 startPoint: .topLeading, endPoint: .bottomTrailing)
-            Circle().fill(Color.cyan.opacity(isDark ? 0.20 : 0.24))
-                .frame(width: geometry.size.width * 0.95).blur(radius: isDark ? 90 : 105)
-                .offset(x: geometry.size.width * 0.38, y: -geometry.size.height * 0.36)
-            Circle().fill(Color.blue.opacity(isDark ? 0.18 : 0.13))
-                .frame(width: geometry.size.width * 0.85).blur(radius: isDark ? 100 : 115)
-                .offset(x: -geometry.size.width * 0.42, y: geometry.size.height * 0.12)
+            Circle().fill(Color(red: 0.40, green: 0.75, blue: 0.96).opacity(isDark ? 0.14 : 0.18))
+                .frame(width: geometry.size.width * 0.95).blur(radius: isDark ? 105 : 115)
+                .offset(x: geometry.size.width * 0.40, y: -geometry.size.height * 0.34)
+            Circle().fill(Color(red: 0.10, green: 0.62, blue: 1.0).opacity(isDark ? 0.10 : 0.12))
+                .frame(width: geometry.size.width * 0.85).blur(radius: isDark ? 110 : 120)
+                .offset(x: -geometry.size.width * 0.42, y: geometry.size.height * 0.20)
         }
     }
 
