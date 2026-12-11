@@ -1000,23 +1000,48 @@ private struct SteamProfileAvatar: View {
     private func loadAvatar() async {
         avatarURL = nil
         guard let steamID = SteamSignIn.steamID, steamID > 0,
-              let url = URL(string: "https://steamcommunity.com/profiles/\(steamID)?xml=1") else { return }
+              let url = URL(string: "https://steamcommunity.com/profiles/\(steamID)/") else { return }
         do {
             var request = URLRequest(url: url)
-            request.timeoutInterval = 12
+            request.timeoutInterval = 15
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
+            request.setValue("text/html,application/xhtml+xml", forHTTPHeaderField: "Accept")
             let (data, response) = try await URLSession.shared.data(for: request)
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-                  let xml = String(data: data, encoding: .utf8),
-                  let start = xml.range(of: "<avatarFull>"),
-                  let end = xml.range(of: "</avatarFull>", range: start.upperBound..<xml.endIndex) else { return }
-            let raw = String(xml[start.upperBound..<end.lowerBound])
-                .replacingOccurrences(of: "&amp;", with: "&")
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let parsed = URL(string: raw), parsed.scheme == "https" else { return }
-            avatarURL = parsed
+                  let html = String(data: data, encoding: .utf8),
+                  let imageURL = Self.profileImageURL(in: html) else {
+                SteamLog.event(code: "AUTH-009", severity: .warning, message: "Steam profile avatar was not found", details: "stage=profile-html; steamIDPresent=true")
+                return
+            }
+            avatarURL = imageURL
         } catch {
-            // Keep the local placeholder if Steam's public profile endpoint is unavailable.
+            SteamLog.event(code: "AUTH-009", severity: .warning, message: "Steam profile avatar request failed", details: "reason=\(SteamSignIn.reason(error))")
         }
+    }
+
+    /// Steam's legacy XML profile endpoint is no longer reliable. Read the
+    /// public profile's Open Graph image, then fall back to its avatar img tag.
+    private static func profileImageURL(in html: String) -> URL? {
+        let patterns = [
+            #"<meta\\b[^>]*property=["']og:image["'][^>]*content=["']([^"']+)["'][^>]*>"#,
+            #"<meta\\b[^>]*content=["']([^"']+)["'][^>]*property=["']og:image["'][^>]*>"#,
+            #"<img\\b[^>]*class=["'][^"']*playerAvatar[^"']*["'][^>]*src=["']([^"']+)["'][^>]*>"#,
+            #"<img\\b[^>]*src=["']([^"']+)["'][^>]*class=["'][^"']*playerAvatar[^"']*["'][^>]*>"#
+        ]
+        for pattern in patterns {
+            guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
+                  let match = regex.firstMatch(in: html, range: NSRange(html.startIndex..., in: html)),
+                  let range = Range(match.range(at: 1), in: html) else { continue }
+            let raw = String(html[range])
+                .replacingOccurrences(of: "&amp;", with: "&")
+                .replacingOccurrences(of: "&#x3D;", with: "=")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let url = URL(string: raw), url.scheme == "https",
+                  let host = url.host, host.hasSuffix("steamstatic.com") else { continue }
+            return url
+        }
+        return nil
     }
 }
 
