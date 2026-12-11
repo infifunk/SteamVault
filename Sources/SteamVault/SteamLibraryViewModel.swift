@@ -379,7 +379,8 @@ final class SteamLibraryViewModel: ObservableObject {
         }
         isArchiveVerifying = true
         SVCrashLog.beginValidation(archive: url)
-        SteamLog.event(code: "ZIP-START", message: "Archive validation started", details: "archive=\(url.lastPathComponent)")
+        SteamLog.event(code: "ZIP-START", message: "Archive validation started",
+            details: "archive=\(url.lastPathComponent); pathExtension=\(url.pathExtension); pathLength=\(url.path.utf8.count); securityScopedAccessAttempted=true")
         archiveVerificationReport = nil
         archiveVerificationError = nil
         localArchiveVerificationReport = nil
@@ -396,6 +397,8 @@ final class SteamLibraryViewModel: ObservableObject {
             let entries = try await Task.detached(priority: .userInitiated) {
                 try SteamArchiveReader.entries(in: url)
             }.value
+            SteamLog.event(code: "ZIP-PARSE", message: "ZIP central directory parsed",
+                details: "archive=\(url.lastPathComponent); entries=\(entries.count)")
             SVCrashLog.updateValidation(stage: "Identifying game", completedFiles: entries.count)
             guard !entries.isEmpty else {
                 throw SteamArchiveValidationError.malformed("archive contains no files")
@@ -415,6 +418,8 @@ final class SteamLibraryViewModel: ObservableObject {
                 throw SteamArchiveValidationError.malformed("Could not identify this ZIP as a game in your signed-in Steam library. Keep the game's folder name in the ZIP.")
             }
 
+            SteamLog.event(code: "ZIP-DETECT", message: "Steam game matched to archive",
+                details: "archive=\(url.lastPathComponent); appID=\(detected.appID); game=\(detected.name); installDir=\(detected.installDir)")
             // Local comparison is independent of Steam depot verification.
             if let installedRoot = gameRootURL(appID: detected.appID),
                FileManager.default.fileExists(atPath: installedRoot.path) {
@@ -441,7 +446,11 @@ final class SteamLibraryViewModel: ObservableObject {
                 guard let app = try await fetcher.fetchInstallInfo(appID: detected.appID) else {
                     throw SteamError.depotNotFound(detected.appID)
                 }
+                SteamLog.event(code: "ZIP-DEPOT", message: "Steam install metadata retrieved",
+                    details: "appID=\(app.appID); name=\(app.name); depotRecords=\(app.depots.count); branch=\(app.branch); buildID=\(app.branchBuildID)")
                 let owned = try await fetcher.ownedDepotIDs()
+                SteamLog.event(code: "ZIP-DEPOT", message: "Owned depot IDs retrieved",
+                    details: "appID=\(detected.appID); ownedDepotCount=\(owned.count); ownedDepotIDs=\(owned.sorted().map(String.init).joined(separator: ","))")
                 let engine = DepotDownloader(session: session!)
                 SVCrashLog.updateValidation(stage: "Verifying Steam depot chunks")
                 let report = try await engine.verifyArchive(app, archive: url, entries: entries, ownedDepots: owned)
@@ -451,7 +460,7 @@ final class SteamLibraryViewModel: ObservableObject {
             } catch {
                 archiveVerificationError = error.localizedDescription
                 SteamLog.event(code: "ZIP-VERIFY", severity: .error, message: "Steam archive verification incomplete",
-                    details: "reason=\(error.localizedDescription)")
+                    details: "errorType=\(String(reflecting: type(of: error))); reason=\(error.localizedDescription); archive=\(url.lastPathComponent); appID=\(detected.appID)")
             }
         } catch {
             if localArchiveVerificationReport == nil {
