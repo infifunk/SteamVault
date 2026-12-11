@@ -96,7 +96,8 @@ final class DepotDownloader {
     /// Read-only verification of extracted archive contents against Steam's current depot manifests.
     /// This deliberately does not create install paths, journals, or download/repair chunks.
     func verifyArchive(_ sourceApp: SteamAppInfo, archive: URL,
-                       entries: [SteamArchiveEntry], ownedDepots: Set<UInt32>) async throws -> SteamArchiveVerificationReport {
+                       entries: [SteamArchiveEntry], ownedDepots: Set<UInt32>,
+                       progress: @escaping (String, Int, Int) -> Void = { _, _, _ in }) async throws -> SteamArchiveVerificationReport {
         var app = sourceApp
         let depots = app.installDepots(ownedDLC: ownedDepots)
         SteamLog.event(code: "ZIP-DEPOT", message: "Steam depot verification initialized",
@@ -213,9 +214,12 @@ final class DepotDownloader {
                 archiveByPath[normalizedPath] = entry
             }
         }
-        for (keyPath, value) in finalFiles.sorted(by: { $0.key < $1.key }) {
+        let orderedFinalFiles = finalFiles.sorted(by: { $0.key < $1.key })
+        for (fileIndex, item) in orderedFinalFiles.enumerated() {
+            let (keyPath, value) = item
             try Task.checkCancellation()
             let (relative, file) = value
+            progress(relative, fileIndex, orderedFinalFiles.count)
             guard let entry = archiveByPath[keyPath] else {
                 missing += 1; missingNames.append(relative); continue
             }
@@ -239,6 +243,7 @@ final class DepotDownloader {
                 corrupted += 1; corruptedNames.append(relative)
             }
         }
+        progress("Completed", orderedFinalFiles.count, orderedFinalFiles.count)
         let unexpectedNames = archiveByPath.keys.filter { !expected.contains($0) }.sorted()
         SteamLog.event(code: "ZIP-DEPOT", message: "Steam depot verification summary",
             details: "appID=\(app.appID); depots=\(checkedDepots.joined(separator: ",")); matched=\(matched); missing=\(missing); corrupted=\(corrupted); unexpected=\(unexpectedNames.count)")
