@@ -17,8 +17,8 @@
 
 **Version:** 0.2.13
 
-- [Download SteamVault 0.2.7 IPA](https://github.com/infifunk/SteamVault/releases/download/v0.2.7/SteamVault-0.2.7.ipa)
-- [View release notes](https://github.com/infifunk/SteamVault/releases/tag/v0.2.7)
+- [Download SteamVault 0.2.13 IPA](https://github.com/infifunk/SteamVault/releases/download/v0.2.13/SteamVault-0.2.13.ipa)
+- [View release notes](https://github.com/infifunk/SteamVault/releases/tag/v0.2.13)
 - [View all releases](https://github.com/infifunk/SteamVault/releases)
 
 The published IPA is **unsigned**. Sign it with a compatible signing method before installing it on a device. The GitHub Actions workflow also creates a temporary build artifact; the public release asset above is the recommended download.
@@ -30,6 +30,7 @@ The published IPA is **unsigned**. Sign it with a compatible signing method befo
 - Supports Steam Guard during sign-in.
 - Passwords are submitted to Steam and are not saved by SteamVault.
 - Steam access and refresh tokens are stored in the iOS Keychain.
+- Displays the signed-in Steam profile avatar in the account screen and account button.
 - Retrieves the signed-in account's Steam licenses, owned packages, and app metadata.
 - Shows the playable apps returned by the account's Steam licenses rather than using a hardcoded game list.
 
@@ -83,7 +84,7 @@ It performs two separate comparisons:
 1. **Installed-file comparison** — compares the ZIP contents with the corresponding game files in SteamVault Storage.
 2. **Steam manifest comparison** — checks the ZIP against Steam depot manifest records.
 
-Reports include matched, missing, corrupted/different, and unexpected files. The two comparison results are reported independently, so an incomplete Steam-manifest check does not overwrite the installed-file comparison result.
+Reports include expected, matched, missing, corrupted/different, and unexpected file totals. Progress shows the current file and completed-file count while each comparison runs. The two comparison results are reported independently, so an incomplete Steam-manifest check does not overwrite the installed-file comparison result.
 
 ### Settings and diagnostics
 - Light, Dark, or System appearance.
