@@ -21,12 +21,24 @@ enum SteamArchiveValidationError: LocalizedError {
     case malformed(String)
     case unsupportedCompression(String)
     case unsafePath(String)
-    var errorDescription: String? {
+
+    /// Stable IDs are shared with the support reference and diagnostic logs.
+    var errorID: String {
         switch self {
-        case .malformed(let reason): return "Invalid ZIP archive: \(reason)"
-        case .unsupportedCompression(let name): return "Unsupported ZIP compression in \(name). SteamVault Store-mode ZIPs are required."
-        case .unsafePath(let name): return "The archive contains an unsafe path: \(name)"
+        case .malformed: return "SV-ZIP-001"
+        case .unsupportedCompression: return "SV-ZIP-002"
+        case .unsafePath: return "SV-ZIP-003"
         }
+    }
+
+    var errorDescription: String? {
+        let detail: String
+        switch self {
+        case .malformed(let reason): detail = "Invalid ZIP archive: \(reason)"
+        case .unsupportedCompression(let name): detail = "Unsupported ZIP compression in \(name). SteamVault Store-mode ZIPs are required."
+        case .unsafePath(let name): detail = "The archive contains an unsafe path: \(name)"
+        }
+        return "[\(errorID)] \(detail)"
     }
 }
 
