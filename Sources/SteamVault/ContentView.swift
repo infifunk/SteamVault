@@ -1024,10 +1024,10 @@ private struct SteamProfileAvatar: View {
     /// public profile's Open Graph image, then fall back to its avatar img tag.
     private static func profileImageURL(in html: String) -> URL? {
         let patterns = [
-            #"<meta\\b[^>]*property=["']og:image["'][^>]*content=["']([^"']+)["'][^>]*>"#,
-            #"<meta\\b[^>]*content=["']([^"']+)["'][^>]*property=["']og:image["'][^>]*>"#,
-            #"<img\\b[^>]*class=["'][^"']*playerAvatar[^"']*["'][^>]*src=["']([^"']+)["'][^>]*>"#,
-            #"<img\\b[^>]*src=["']([^"']+)["'][^>]*class=["'][^"']*playerAvatar[^"']*["'][^>]*>"#
+            #"<meta\b[^>]*property=["']og:image["'][^>]*content=["']([^"']+)["'][^>]*>"#,
+            #"<meta\b[^>]*content=["']([^"']+)["'][^>]*property=["']og:image["'][^>]*>"#,
+            #"<img\b[^>]*class=["'][^"']*playerAvatar[^"']*["'][^>]*src=["']([^"']+)["'][^>]*>"#,
+            #"<img\b[^>]*src=["']([^"']+)["'][^>]*class=["'][^"']*playerAvatar[^"']*["'][^>]*>"#
         ]
         for pattern in patterns {
             guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
