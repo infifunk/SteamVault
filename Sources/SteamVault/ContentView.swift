@@ -91,7 +91,7 @@ struct ContentView: View {
                             if tab == .library {
                                 ToolbarItem(placement: .topBarTrailing) {
                                     NavigationLink { AccountScreen(library: library) } label: {
-                                        Image(systemName: "person.crop.circle.fill").font(.title2)
+                                        SteamProfileAvatar(size: 30)
                                     }
                                     .accessibilityLabel("Steam account")
                                 }
@@ -106,7 +106,7 @@ struct ContentView: View {
                             .toolbar {
                                 ToolbarItem(placement: .topBarTrailing) {
                                     NavigationLink { AccountScreen(library: library) } label: {
-                                        Image(systemName: "person.crop.circle.fill").font(.title2)
+                                        SteamProfileAvatar(size: 30)
                                     }
                                     .accessibilityLabel("Steam account")
                                 }
@@ -963,6 +963,64 @@ private struct DownloadProgressCard: View {
     }
 }
 
+private struct SteamProfileAvatar: View {
+    let size: CGFloat
+    @State private var avatarURL: URL?
+
+    var body: some View {
+        Group {
+            if let avatarURL {
+                AsyncImage(url: avatarURL) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    } else {
+                        fallback
+                    }
+                }
+            } else {
+                fallback
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .overlay(Circle().stroke(Color.primary.opacity(0.10), lineWidth: 1))
+        .task(id: SteamSignIn.steamID) { await loadAvatar() }
+        .accessibilityLabel("Steam profile avatar")
+    }
+
+    private var fallback: some View {
+        Image(systemName: "person.crop.circle.fill")
+            .resizable()
+            .scaledToFit()
+            .foregroundStyle(.secondary)
+            .padding(size * 0.08)
+            .background(.regularMaterial, in: Circle())
+    }
+
+    @MainActor
+    private func loadAvatar() async {
+        avatarURL = nil
+        guard let steamID = SteamSignIn.steamID, steamID > 0,
+              let url = URL(string: "https://steamcommunity.com/profiles/\(steamID)?xml=1") else { return }
+        do {
+            var request = URLRequest(url: url)
+            request.timeoutInterval = 12
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                  let xml = String(data: data, encoding: .utf8),
+                  let start = xml.range(of: "<avatarFull>"),
+                  let end = xml.range(of: "</avatarFull>", range: start.upperBound..<xml.endIndex) else { return }
+            let raw = String(xml[start.upperBound..<end.lowerBound])
+                .replacingOccurrences(of: "&amp;", with: "&")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let parsed = URL(string: raw), parsed.scheme == "https" else { return }
+            avatarURL = parsed
+        } catch {
+            // Keep the local placeholder if Steam's public profile endpoint is unavailable.
+        }
+    }
+}
+
 private struct AccountScreen: View {
     @ObservedObject var library: SteamLibraryViewModel
     @State private var showingSignIn = false
@@ -975,9 +1033,7 @@ private struct AccountScreen: View {
         List {
             Section {
                 HStack(spacing: 14) {
-                    Image(systemName: "steam").font(.system(size: 34))
-                        .frame(width: 58, height: 58)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 17))
+                    SteamProfileAvatar(size: 58)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(library.accountName ?? SteamSignIn.accountName ?? "Not connected").font(.headline)
                         Text(library.accountName == nil ? "Connect your Steam account" : "Steam account connected")
