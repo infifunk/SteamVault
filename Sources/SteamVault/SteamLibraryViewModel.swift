@@ -334,7 +334,7 @@ final class SteamLibraryViewModel: ObservableObject {
             isDownloadCompleted = false
             verificationMessage = "All downloaded game files removed."
         } catch {
-            verificationMessage = "Could not remove game files: \\(error.localizedDescription)"
+            verificationMessage = "Could not remove game files: \(error.localizedDescription)"
             SteamLog.event(code: "DL-001", severity: .error, message: "Bulk game file deletion failed", details: "errorID=\(SteamSignIn.errorID(error)); reason=\(SteamSignIn.reason(error))")
         }
     }
@@ -379,7 +379,7 @@ final class SteamLibraryViewModel: ObservableObject {
         }
         isArchiveVerifying = true
         SVCrashLog.beginValidation(archive: url)
-        SteamLog.event(code: "ZIP-START", message: "Archive validation started", details: "archive=\\(url.lastPathComponent)")
+        SteamLog.event(code: "ZIP-START", message: "Archive validation started", details: "archive=\(url.lastPathComponent)")
         archiveVerificationReport = nil
         archiveVerificationError = nil
         localArchiveVerificationReport = nil
