@@ -77,6 +77,8 @@ enum LocalArchiveValidator {
     static func verify(archive: URL, entries: [SteamArchiveEntry], installedRoot: URL,
                        appID: UInt32, gameName: String) throws -> LocalArchiveVerificationReport {
         let rootName = installedRoot.lastPathComponent
+        SteamLog.event(code: "ZIP-LOCAL", message: "Starting installed-file comparison",
+            details: "appID=\(appID); archive=\(archive.lastPathComponent); installedRoot=\(rootName); archiveEntries=\(entries.count)")
         var archiveFiles: [String: SteamArchiveEntry] = [:]
         for entry in entries {
             var path = entry.path.replacingOccurrences(of: "\\", with: "/")
@@ -122,6 +124,8 @@ enum LocalArchiveValidator {
         var matched = 0, missing = 0, corrupted = 0
         var matchedNames: [String] = [], missingNames: [String] = [], corruptedNames: [String] = []
         let orderedFiles = installedFiles.sorted(by: { $0.key < $1.key })
+        SteamLog.event(code: "ZIP-LOCAL", message: "Installed and archive file indexes ready",
+            details: "installedFiles=\(orderedFiles.count); archiveFiles=\(archiveFiles.count); archive=\(archive.lastPathComponent)")
 
         for (index, pair) in orderedFiles.enumerated() {
             try Task.checkCancellation()
@@ -148,14 +152,18 @@ enum LocalArchiveValidator {
             guard localFD >= 0 else {
                 throw SteamArchiveValidationError.malformed("installed file could not be opened: \(display)")
             }
-            defer { _ = Darwin.close(localFD) }
-
-            let localHash = try sha256(fd: localFD, offset: 0, length: UInt64(localSize),
-                                       buffer: &buffer, fileName: display)
-            let archiveHash = try sha256(fd: archiveFD, offset: entry.dataOffset,
-                                         length: entry.uncompressedSize, buffer: &buffer,
-                                         fileName: entry.path)
-            if localHash == archiveHash {
+            let hashes: (String, String) = try {
+                defer { _ = Darwin.close(localFD) }
+                let localHash = try sha256(fd: localFD, offset: 0, length: UInt64(localSize),
+                                           buffer: &buffer, fileName: display)
+                let archiveHash = try sha256(fd: archiveFD, offset: entry.dataOffset,
+                                             length: entry.uncompressedSize, buffer: &buffer,
+                                             fileName: entry.path)
+                return (localHash, archiveHash)
+            }()
+            SteamLog.event(code: "ZIP-LOCAL-FILE", message: hashes.0 == hashes.1 ? "Installed file matches ZIP" : "Installed file differs from ZIP",
+                details: "file=\(display); bytes=\(localSize); sha256Match=\(hashes.0 == hashes.1)")
+            if hashes.0 == hashes.1 {
                 matched += 1
                 matchedNames.append(display)
             } else {
