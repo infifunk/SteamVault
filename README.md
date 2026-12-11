@@ -15,7 +15,7 @@
 
 ## Current release
 
-**Version:** 0.3.1
+**Version:** 0.2.13
 
 - [Download SteamVault 0.2.7 IPA](https://github.com/infifunk/SteamVault/releases/download/v0.2.7/SteamVault-0.2.7.ipa)
 - [View release notes](https://github.com/infifunk/SteamVault/releases/tag/v0.2.7)
