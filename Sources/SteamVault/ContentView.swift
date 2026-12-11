@@ -1995,6 +1995,7 @@ private struct DiagnosticsLogScreen: View {
         .confirmationDialog("Delete all diagnostic logs?", isPresented: $showingClearConfirmation, titleVisibility: .visible) {
             Button("Delete Logs", role: .destructive) {
                 SteamLog.clear()
+                SVCrashLog.clearAll()
                 contents = SteamLog.readLogs()
             }
         }
