@@ -242,6 +242,8 @@ final class DepotDownloader {
             } else {
                 corrupted += 1; corruptedNames.append(relative)
             }
+            // Count this file only after its size and depot chunks have been checked.
+            progress(relative, fileIndex + 1, orderedFinalFiles.count)
         }
         progress("Completed", orderedFinalFiles.count, orderedFinalFiles.count)
         let unexpectedNames = archiveByPath.keys.filter { !expected.contains($0) }.sorted()
