@@ -849,10 +849,10 @@ private struct InstalledDownloadRow: View {
             .buttonStyle(.bordered)
             .tint(.red)
             .disabled(library.activeDownloadAppID != nil)
-            .accessibilityLabel("Delete \\(app.name) game files")
+            .accessibilityLabel("Delete \(app.name) game files")
         }
         .padding(.vertical, 5)
-        .confirmationDialog("Delete \\(app.name)?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .confirmationDialog("Delete \(app.name)?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete Game Files", role: .destructive) {
                 _ = library.deleteGameFiles(appID: app.appID)
             }
@@ -1977,12 +1977,12 @@ private struct ZIPValidatorScreen: View {
                             Text(library.archiveVerificationMode == "local" ? "Local comparison running" : "Steam depot verification running")
                                 .font(.subheadline.weight(.semibold))
                             Spacer()
-                            Text("\\(percent)%").font(.subheadline.monospacedDigit().weight(.bold))
+                            Text("\(percent)%").font(.subheadline.monospacedDigit().weight(.bold))
                         }
                         ProgressView(value: Double(percent), total: 100)
                             .tint(.accentColor)
                         if library.archiveVerificationTotalFiles > 0 {
-                            Text("Files checked: \\(library.archiveVerificationCompletedFiles) / \\(library.archiveVerificationTotalFiles)")
+                            Text("Files checked: \(library.archiveVerificationCompletedFiles) / \(library.archiveVerificationTotalFiles)")
                                 .font(.caption).foregroundStyle(.secondary)
                         } else {
                             Text("Preparing verification…").font(.caption).foregroundStyle(.secondary)
