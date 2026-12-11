@@ -221,7 +221,7 @@ enum SteamVaultZip {
                             SVCrashLog.updateExport(currentFile: relative,
                                 completedBytes: overallBytes, completedFiles: verifiedFiles)
                             SteamLog.event(code: "ZIP-PROGRESS", message: "Large file export checkpoint",
-                                details: "file=\(relative), file_bytes=\(fileBytes), total_bytes=\(overallBytes), resident_bytes=\(resident ?? 0), chunk_bytes=\(chunkSize)")
+                                details: "file=\(relative), file_bytes=\(fileBytes), total_bytes=\(overallBytes), physical_footprint_bytes=\(resident ?? 0), chunk_bytes=\(chunkSize)")
                             SteamLog.flush()
                         }
                     }
@@ -366,16 +366,27 @@ enum SteamVaultZip {
     }
 
     private static func checksum(handle: FileHandle, offset: UInt64, size: UInt64) throws -> (crc: UInt32, sha256: String) {
-        try handle.seek(toOffset: offset)
+        let buffer = UnsafeMutableRawPointer.allocate(byteCount: chunkSize, alignment: 64)
+        defer { buffer.deallocate() }
         var remaining = size
+        var position = off_t(offset)
         var crc: UInt32 = 0xFFFFFFFF
         var hasher = SHA256()
         while remaining > 0 {
-            let count = Int(min(UInt64(chunkSize), remaining))
-            let data = try readExact(handle, count: count)
-            crc = updateCRC(crc, with: data)
-            hasher.update(data: data)
+            let requested = Int(min(UInt64(chunkSize), remaining))
+            let count = pread(handle.fileDescriptor, buffer, requested, position)
+            if count < 0 {
+                if errno == EINTR { continue }
+                throw SteamVaultZipError.verificationFailed("unable to read ZIP data")
+            }
+            guard count > 0 else {
+                throw SteamVaultZipError.verificationFailed("unexpected end of ZIP")
+            }
+            let bytes = UnsafeRawBufferPointer(start: buffer, count: count)
+            crc = updateCRC(crc, with: bytes)
+            hasher.update(bufferPointer: bytes)
             remaining -= UInt64(count)
+            position += off_t(count)
         }
         let digest = hasher.finalize().map { String(format: "%02x", $0) }.joined()
         return (crc ^ 0xFFFFFFFF, digest)
