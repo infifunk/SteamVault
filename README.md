@@ -170,6 +170,10 @@ A separate **Recover Release Source** workflow can restore the repository source
 - App IDs, DLC App IDs, and Depot IDs are distinct identifiers.
 - Downloads use Steam content servers; the optional local-PC peer-transfer path is disabled.
 
+## Project name and branding
+
+Forks and modifications are permitted under GPL-3.0-or-later, but the SteamVault name, logo, app icon, and official identity are reserved for identifying the upstream project. Independent forks should use their own name and branding and must not imply official status or endorsement. See [TRADEMARKS.md](TRADEMARKS.md) for the full policy.
+
 ## Steam implementation and licensing
 
 Native Steam authentication, session, library, and depot components are derived from the SwiftSteam implementation in [willfaust/Madeira](https://github.com/willfaust/Madeira), which credits Jfishin and 125hz. Original SPDX and copyright notices are retained.
