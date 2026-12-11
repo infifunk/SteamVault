@@ -136,6 +136,11 @@ enum LocalArchiveValidator {
             SVCrashLog.updateValidation(stage: "Comparing installed files",
                 currentFile: display, completedFiles: index, totalFiles: orderedFiles.count)
             progress(display, index, orderedFiles.count)
+            defer {
+                SVCrashLog.updateValidation(stage: "Comparing installed files",
+                    currentFile: display, completedFiles: index + 1, totalFiles: orderedFiles.count)
+                progress(display, index + 1, orderedFiles.count)
+            }
 
             guard let entry = archiveFiles[key] else {
                 missing += 1
