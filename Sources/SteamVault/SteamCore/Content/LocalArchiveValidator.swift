@@ -1,5 +1,6 @@
 import Foundation
-import CryptoKit
+import Darwin
+import CommonCrypto
 
 struct LocalArchiveVerificationReport: Sendable {
     let appID: UInt32
@@ -16,8 +17,11 @@ struct LocalArchiveVerificationReport: Sendable {
 }
 
 /// Compares a SteamVault ZIP with the exact installed package in Downloads.
-/// The archive is read in place; no extraction or repair is performed.
+/// Payload bytes are streamed through one reusable 1 MiB buffer; no file is
+/// loaded into Data and no archive entry is extracted.
 enum LocalArchiveValidator {
+    private static let bufferSize = 1 << 20
+
     private static func normalized(_ path: String) -> String {
         path.replacingOccurrences(of: "\\", with: "/")
             .split(separator: "/", omittingEmptySubsequences: true)
@@ -25,34 +29,49 @@ enum LocalArchiveValidator {
             .joined(separator: "/")
     }
 
-    private static func sha256(file url: URL) throws -> String {
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
-        var hasher = SHA256()
-        while true {
-            try Task.checkCancellation()
-            let data = try handle.read(upToCount: 1_048_576) ?? Data()
-            if data.isEmpty { break }
-            hasher.update(data: data)
+    /// Fill the requested portion of the reusable buffer. POSIX reads may be
+    /// short, and EINTR is retryable, so neither is treated as end-of-file.
+    private static func readFully(fd: Int32, buffer: inout [UInt8],
+                                  count: Int, offset: UInt64) -> Bool {
+        guard offset <= UInt64(Int64.max) else { return false }
+        var completed = 0
+        while completed < count {
+            let position = offset + UInt64(completed)
+            guard position <= UInt64(Int64.max) else { return false }
+            let result = buffer.withUnsafeMutableBytes { raw -> Int in
+                guard let base = raw.baseAddress else { return -1 }
+                return pread(fd, base.advanced(by: completed), count - completed, off_t(position))
+            }
+            if result < 0 {
+                if errno == EINTR { continue }
+                return false
+            }
+            if result == 0 { return false }
+            completed += result
         }
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        return true
     }
 
-    private static func sha256(entry: SteamArchiveEntry, handle: FileHandle) throws -> String {
-        try handle.seek(toOffset: entry.dataOffset)
-        var remaining = entry.uncompressedSize
-        var hasher = SHA256()
-        while remaining > 0 {
+    /// Incremental SHA-256 using a caller-owned buffer reused for every file.
+    private static func sha256(fd: Int32, offset: UInt64, length: UInt64,
+                               buffer: inout [UInt8], fileName: String) throws -> String {
+        var context = CC_SHA256_CTX()
+        CC_SHA256_Init(&context)
+        var consumed: UInt64 = 0
+        while consumed < length {
             try Task.checkCancellation()
-            let count = Int(min(UInt64(1_048_576), remaining))
-            let data = try handle.read(upToCount: count) ?? Data()
-            guard data.count == count else {
-                throw SteamArchiveValidationError.malformed("truncated ZIP entry: \(entry.path)")
+            let amount = Int(min(UInt64(buffer.count), length - consumed))
+            guard readFully(fd: fd, buffer: &buffer, count: amount, offset: offset + consumed) else {
+                throw SteamArchiveValidationError.malformed("could not completely read file while comparing: \\(fileName)")
             }
-            hasher.update(data: data)
-            remaining -= UInt64(count)
+            buffer.withUnsafeBytes { raw in
+                _ = CC_SHA256_Update(&context, raw.baseAddress, CC_LONG(amount))
+            }
+            consumed += UInt64(amount)
         }
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
+        CC_SHA256_Final(&digest, &context)
+        return digest.map { String(format: "%02x", $0) }.joined()
     }
 
     static func verify(archive: URL, entries: [SteamArchiveEntry], installedRoot: URL,
@@ -68,7 +87,7 @@ enum LocalArchiveValidator {
             let key = normalized(path)
             guard !key.isEmpty else { continue }
             if archiveFiles[key] != nil {
-                throw SteamArchiveValidationError.malformed("duplicate ZIP path: \(entry.path)")
+                throw SteamArchiveValidationError.malformed("duplicate ZIP path: \\(entry.path)")
             }
             archiveFiles[key] = entry
         }
@@ -93,33 +112,58 @@ enum LocalArchiveValidator {
             throw SteamArchiveValidationError.malformed("the installed game folder contains no readable files")
         }
 
+        let archiveFD = Darwin.open(archive.path, O_RDONLY)
+        guard archiveFD >= 0 else {
+            throw SteamArchiveValidationError.malformed("selected ZIP could not be opened for comparison")
+        }
+        defer { _ = Darwin.close(archiveFD) }
+
+        var buffer = [UInt8](repeating: 0, count: bufferSize)
         var matched = 0, missing = 0, corrupted = 0
         var matchedNames: [String] = [], missingNames: [String] = [], corruptedNames: [String] = []
         let orderedFiles = installedFiles.sorted(by: { $0.key < $1.key })
-        let archiveHandle = try FileHandle(forReadingFrom: archive)
-        defer { try? archiveHandle.close() }
 
         for (index, pair) in orderedFiles.enumerated() {
             try Task.checkCancellation()
             let (key, localURL) = pair
-            let display = String(localURL.path.dropFirst(installedRoot.path.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            let display = String(localURL.path.dropFirst(installedRoot.path.count))
+                .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
             SVCrashLog.updateValidation(stage: "Comparing installed files",
                 currentFile: display, completedFiles: index, totalFiles: orderedFiles.count)
+
             guard let entry = archiveFiles[key] else {
-                missing += 1; missingNames.append(display); continue
+                missing += 1
+                missingNames.append(display)
+                continue
             }
+
             let localSize = try localURL.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? -1
             guard localSize >= 0, UInt64(localSize) == entry.uncompressedSize else {
-                corrupted += 1; corruptedNames.append(display + " (size mismatch)"); continue
+                corrupted += 1
+                corruptedNames.append(display + " (size mismatch)")
+                continue
             }
-            let localHash = try sha256(file: localURL)
-            let archiveHash = try sha256(entry: entry, handle: archiveHandle)
+
+            let localFD = Darwin.open(localURL.path, O_RDONLY)
+            guard localFD >= 0 else {
+                throw SteamArchiveValidationError.malformed("installed file could not be opened: \\(display)")
+            }
+            defer { _ = Darwin.close(localFD) }
+
+            let localHash = try sha256(fd: localFD, offset: 0, length: UInt64(localSize),
+                                       buffer: &buffer, fileName: display)
+            let archiveHash = try sha256(fd: archiveFD, offset: entry.dataOffset,
+                                         length: entry.uncompressedSize, buffer: &buffer,
+                                         fileName: entry.path)
             if localHash == archiveHash {
-                matched += 1; matchedNames.append(display)
+                matched += 1
+                matchedNames.append(display)
             } else {
-                corrupted += 1; corruptedNames.append(display)
+                corrupted += 1
+                corruptedNames.append(display)
             }
         }
+
         SVCrashLog.updateValidation(stage: "Comparing installed files",
             currentFile: "", completedFiles: orderedFiles.count, totalFiles: orderedFiles.count)
         let unexpected = archiveFiles.keys.filter { installedFiles[$0] == nil }.sorted()
