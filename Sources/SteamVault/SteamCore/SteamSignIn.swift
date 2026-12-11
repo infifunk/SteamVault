@@ -27,6 +27,24 @@ enum SteamSignIn {
 
     static var accountName: String? { credentialsForDock()?.accountName }
 
+    /// SteamID64 decoded from the signed access-token subject claim.
+    static var steamID: UInt64? {
+        guard let tokens = SteamTokenStore().loadTokens(), tokens.steamID > 0 else { return nil }
+        return tokens.steamID
+    }
+
+    private static func steamID(from accessToken: String) -> UInt64 {
+        let parts = accessToken.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 3 else { return 0 }
+        var payload = String(parts[1]).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        payload += String(repeating: "=", count: (4 - payload.count % 4) % 4)
+        guard let data = Data(base64Encoded: payload),
+              let claims = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let subject = claims["sub"] as? String,
+              let id = UInt64(subject), id > 0 else { return 0 }
+        return id
+    }
+
     /// The stored account name and refresh token, or nil when there is no
     /// usable sign-in. A token whose own expiry time has passed counts as
     /// none. Valve still decides whether the token is accepted.
@@ -44,7 +62,7 @@ enum SteamSignIn {
     /// Stores a sign-in. Returns false when the Keychain did not keep it.
     static func store(accountName: String, refreshToken: String, accessToken: String) -> Bool {
         let store = SteamTokenStore()
-        store.saveTokens(accountName: accountName, refreshToken: refreshToken, accessToken: accessToken, steamID: 0)
+        store.saveTokens(accountName: accountName, refreshToken: refreshToken, accessToken: accessToken, steamID: steamID(from: accessToken))
         let saved = store.loadTokens()?.refreshToken == refreshToken
         notifyChange()
         return saved
