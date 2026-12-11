@@ -62,7 +62,7 @@ enum LocalArchiveValidator {
             try Task.checkCancellation()
             let amount = Int(min(UInt64(buffer.count), length - consumed))
             guard readFully(fd: fd, buffer: &buffer, count: amount, offset: offset + consumed) else {
-                throw SteamArchiveValidationError.malformed("could not completely read file while comparing: \\(fileName)")
+                throw SteamArchiveValidationError.malformed("could not completely read file while comparing: \(fileName)")
             }
             buffer.withUnsafeBytes { raw in
                 _ = CC_SHA256_Update(&context, raw.baseAddress, CC_LONG(amount))
@@ -87,7 +87,7 @@ enum LocalArchiveValidator {
             let key = normalized(path)
             guard !key.isEmpty else { continue }
             if archiveFiles[key] != nil {
-                throw SteamArchiveValidationError.malformed("duplicate ZIP path: \\(entry.path)")
+                throw SteamArchiveValidationError.malformed("duplicate ZIP path: \(entry.path)")
             }
             archiveFiles[key] = entry
         }
@@ -146,7 +146,7 @@ enum LocalArchiveValidator {
 
             let localFD = Darwin.open(localURL.path, O_RDONLY)
             guard localFD >= 0 else {
-                throw SteamArchiveValidationError.malformed("installed file could not be opened: \\(display)")
+                throw SteamArchiveValidationError.malformed("installed file could not be opened: \(display)")
             }
             defer { _ = Darwin.close(localFD) }
 
