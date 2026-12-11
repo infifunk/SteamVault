@@ -433,7 +433,9 @@ final class SteamLibraryViewModel: ObservableObject {
                     SteamLog.event(code: "ZIP-LOCAL", message: "Installed-file archive comparison completed",
                         details: "appID=\(localReport.appID); matched=\(localReport.matched); missing=\(localReport.missing); corrupted=\(localReport.corrupted); unexpected=\(localReport.unexpected)")
                 } catch {
-                    localArchiveVerificationError = error.localizedDescription
+                    localArchiveVerificationError = "[\(SteamSignIn.errorID(error))] \(error.localizedDescription)"
+                    SteamLog.event(code: "ZIP-LOCAL", severity: .error, message: "Installed-file comparison failed",
+                        details: "errorID=\(SteamSignIn.errorID(error)); reason=\(SteamSignIn.reason(error)); appID=\(detected.appID); archive=\(url.lastPathComponent)")
                 }
             } else {
                 localArchiveVerificationError = "This game is not installed in SteamVault Storage. Download it before using local comparison."
@@ -458,19 +460,20 @@ final class SteamLibraryViewModel: ObservableObject {
                 SteamLog.event(code: "ZIP-VERIFY", message: "Steam archive verification completed",
                     details: "appID=\(report.appID); matched=\(report.matched); missing=\(report.missing); corrupted=\(report.corrupted); unexpected=\(report.unexpected)")
             } catch {
-                archiveVerificationError = error.localizedDescription
+                let errorID = SteamSignIn.errorID(error)
+                archiveVerificationError = "[\(errorID)] \(error.localizedDescription)"
                 SteamLog.event(code: "ZIP-VERIFY", severity: .error, message: "Steam archive verification incomplete",
-                    details: "errorType=\(String(reflecting: type(of: error))); reason=\(error.localizedDescription); archive=\(url.lastPathComponent); appID=\(detected.appID)")
+                    details: "errorID=\(errorID); reason=\(SteamSignIn.reason(error)); errorType=\(String(reflecting: type(of: error))); archive=\(url.lastPathComponent); appID=\(detected.appID)")
             }
         } catch {
             if localArchiveVerificationReport == nil {
-                localArchiveVerificationError = localArchiveVerificationError ?? error.localizedDescription
+                localArchiveVerificationError = localArchiveVerificationError ?? "[\(SteamSignIn.errorID(error))] \(error.localizedDescription)"
             }
             if archiveVerificationError == nil {
-                archiveVerificationError = error.localizedDescription
+                archiveVerificationError = "[\(SteamSignIn.errorID(error))] \(error.localizedDescription)"
             }
             SteamLog.event(code: "ZIP-VERIFY", severity: .error, message: "Archive validation incomplete",
-                details: "reason=\(error.localizedDescription)")
+                details: "errorID=\(SteamSignIn.errorID(error)); reason=\(SteamSignIn.reason(error))")
         }
     }
 
