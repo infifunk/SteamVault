@@ -3,7 +3,7 @@ import UIKit
 import UniformTypeIdentifiers
 
 // Version Identifier
-private let steamVaultDisplayVersion = "0.3.1"
+private let steamVaultDisplayVersion = "0.2.13"
 
 private enum VaultTab: Hashable { case library, downloads, zipValidator, storage, settings }
 private enum VaultTheme: String, CaseIterable, Identifiable {
