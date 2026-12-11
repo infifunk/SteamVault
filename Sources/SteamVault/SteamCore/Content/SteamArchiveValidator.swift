@@ -159,13 +159,24 @@ enum SteamArchiveReader {
     /// Verifies ZIP entries using a fixed 1 MiB working buffer.
     /// Depot chunks are hashed incrementally rather than loaded whole.
     static func verify(_ entry: SteamArchiveEntry, archive: URL, chunks: [DepotManifest.ChunkEntry]) throws -> [Bool] {
+        SteamLog.event(code: "ZIP-IO", message: "Opening ZIP for depot verification",
+            details: "archive=\(archive.lastPathComponent); entry=\(entry.path); offset=\(entry.dataOffset); size=\(entry.uncompressedSize); chunks=\(chunks.count)")
         let fd = open(archive.path, O_RDONLY)
-        guard fd >= 0 else { throw SteamArchiveValidationError.malformed("archive could not be opened") }
+        guard fd >= 0 else {
+            let openError = errno
+            SteamLog.event(code: "ZIP-IO", severity: .error, message: "Could not open ZIP for depot verification",
+                details: "archive=\(archive.lastPathComponent); errno=\(openError); error=\(String(cString: strerror(openError))); pathLength=\(archive.path.utf8.count)")
+            throw SteamArchiveValidationError.malformed("archive could not be opened (POSIX errno \(openError))")
+        }
         defer { close(fd) }
+        SteamLog.event(code: "ZIP-IO", message: "ZIP opened for depot verification",
+            details: "archive=\(archive.lastPathComponent); descriptor=\(fd)")
         let bufferSize = 1 << 20
         var results = [Bool](repeating: false, count: chunks.count)
         for (index, chunk) in chunks.enumerated() {
             if index % 16 == 0 {
+                SteamLog.event(code: "ZIP-CHUNK", message: "Depot chunk verification checkpoint",
+                    details: "file=\(entry.path); chunk=\(index + 1)/\(chunks.count); offset=\(chunk.offset); bytes=\(chunk.uncompressedSize)")
                 try Task.checkCancellation()
                 SVCrashLog.updateValidation(stage: "Verifying Steam depot chunks",
                     currentFile: entry.path, completedFiles: index, totalFiles: chunks.count)
@@ -184,6 +195,9 @@ enum SteamArchiveReader {
                 var buffer = [UInt8](repeating: 0, count: amount)
                 guard readFully(fd: fd, buffer: &buffer, count: amount,
                                 offset: entry.dataOffset + chunk.offset + consumed) else {
+                    let readError = errno
+                    SteamLog.event(code: "ZIP-IO", severity: .error, message: "Short or failed read while hashing depot chunk",
+                        details: "file=\(entry.path); chunk=\(index + 1); offset=\(entry.dataOffset + chunk.offset + consumed); requested=\(amount); errno=\(readError); error=\(String(cString: strerror(readError)))")
                     valid = false
                     break
                 }
@@ -211,7 +225,13 @@ enum SteamArchiveReader {
             }
             offset += UInt64(amount)
         }
-        guard crc == entry.crc32 else { return [Bool](repeating: false, count: chunks.count) }
+        guard crc == entry.crc32 else {
+            SteamLog.event(code: "ZIP-CRC", severity: .error, message: "ZIP entry CRC mismatch",
+                details: "file=\(entry.path); expected=\(entry.crc32); actual=\(crc)")
+            return [Bool](repeating: false, count: chunks.count)
+        }
+        SteamLog.event(code: "ZIP-CRC", message: "ZIP entry CRC passed",
+            details: "file=\(entry.path); crc=\(crc); chunksPassed=\(results.filter { $0 }.count); chunksTotal=\(results.count)")
         return results
     }
 }
