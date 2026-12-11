@@ -456,7 +456,9 @@ final class SteamLibraryViewModel: ObservableObject {
             SteamLog.event(code: "ZIP-LOCAL", message: "Local-only ZIP comparison completed",
                 details: "appID=\(report.appID); matched=\(report.matched); missing=\(report.missing); corrupted=\(report.corrupted); unexpected=\(report.unexpected)")
         } catch {
-            localArchiveVerificationError = "[\(SteamSignIn.errorID(error))] \(error.localizedDescription)"
+            let errorID = SteamSignIn.errorID(error)
+            let description = error.localizedDescription
+            localArchiveVerificationError = description.contains("[\(errorID)]") ? description : "[\(errorID)] \(description)"
             SteamLog.event(code: "ZIP-LOCAL", severity: .error, message: "Local-only ZIP comparison failed",
                 details: "errorID=\(SteamSignIn.errorID(error)); reason=\(SteamSignIn.reason(error))")
         }
