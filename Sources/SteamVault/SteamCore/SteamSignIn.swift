@@ -80,6 +80,7 @@ enum SteamSignIn {
     /// Stable SteamVault-owned ID used for support searches and diagnostics.
     static func errorID(_ error: Error) -> String {
         if let steam = error as? SteamError { return steam.errorID }
+        if let archive = error as? SteamArchiveValidationError { return archive.errorID }
         if error is SteamFileError { return "SV-FILE-001" }
         if let url = error as? URLError {
             switch url.code {
