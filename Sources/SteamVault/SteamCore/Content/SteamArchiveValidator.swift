@@ -72,7 +72,7 @@ enum SteamArchiveReader {
             guard record.count == 56, u32(record,0) == 0x06064b50 else { throw SteamArchiveValidationError.malformed("ZIP64 end record invalid") }
             count = u64(record,32); cdSize = u64(record,40); cdOffset = u64(record,48)
         }
-        guard count <= 200_000, cdOffset <= length, cdSize <= length - cdOffset, cdSize <= 256 * 1024 * 1024 else {
+        guard count <= 200_000, cdOffset <= length, cdSize <= length - cdOffset, cdSize <= 32 * 1024 * 1024 else {
             throw SteamArchiveValidationError.malformed("central directory exceeds safe limits")
         }
         try h.seek(toOffset: cdOffset)
@@ -136,38 +136,59 @@ enum SteamArchiveReader {
         return result
     }
 
-    /// Verifies a ZIP entry in place using bounded reads; never writes game data to disk.
+    /// Verifies ZIP entries using a fixed 1 MiB working buffer.
+    /// Depot chunks are hashed incrementally rather than loaded whole.
     static func verify(_ entry: SteamArchiveEntry, archive: URL, chunks: [DepotManifest.ChunkEntry]) throws -> [Bool] {
         let fd = open(archive.path, O_RDONLY)
         guard fd >= 0 else { throw SteamArchiveValidationError.malformed("archive could not be opened") }
         defer { close(fd) }
-        var results = [Bool](repeating:false, count:chunks.count)
-        var digest = [UInt8](repeating:0, count:Int(CC_SHA1_DIGEST_LENGTH))
-        for (i, chunk) in chunks.enumerated() {
-            if i % 16 == 0 { try Task.checkCancellation() }
-            let n = Int(chunk.uncompressedSize)
-            guard chunk.sha.count == Int(CC_SHA1_DIGEST_LENGTH), n > 0, n <= 16 << 20,
+        let bufferSize = 1 << 20
+        var results = [Bool](repeating: false, count: chunks.count)
+        for (index, chunk) in chunks.enumerated() {
+            if index % 16 == 0 { try Task.checkCancellation() }
+            let length = UInt64(chunk.uncompressedSize)
+            guard chunk.sha.count == Int(CC_SHA1_DIGEST_LENGTH), length > 0,
                   chunk.offset <= entry.uncompressedSize,
-                  UInt64(n) <= entry.uncompressedSize - chunk.offset else { continue }
-            var bytes = [UInt8](repeating:0, count:n)
-            let readCount = bytes.withUnsafeMutableBytes { pread(fd, $0.baseAddress, n, off_t(entry.dataOffset + chunk.offset)) }
-            guard readCount == n else { continue }
-            bytes.withUnsafeBytes { _ = CC_SHA1($0.baseAddress, CC_LONG(n), &digest) }
-            results[i] = Data(digest) == chunk.sha
+                  length <= entry.uncompressedSize - chunk.offset else { continue }
+            var context = CC_SHA1_CTX()
+            CC_SHA1_Init(&context)
+            var consumed: UInt64 = 0
+            var valid = true
+            while consumed < length {
+                try Task.checkCancellation()
+                let amount = Int(min(UInt64(bufferSize), length - consumed))
+                var buffer = [UInt8](repeating: 0, count: amount)
+                let readCount = buffer.withUnsafeMutableBytes {
+                    pread(fd, $0.baseAddress, amount, off_t(entry.dataOffset + chunk.offset + consumed))
+                }
+                guard readCount == amount else { valid = false; break }
+                buffer.withUnsafeBytes { _ = CC_SHA1_Update(&context, $0.baseAddress, CC_LONG(amount)) }
+                consumed += UInt64(amount)
+            }
+            if valid {
+                var digest = [UInt8](repeating: 0, count: Int(CC_SHA1_DIGEST_LENGTH))
+                CC_SHA1_Final(&digest, &context)
+                results[index] = Data(digest) == chunk.sha
+            }
         }
-        // Independently validate ZIP CRC in a streaming pass.
         var crc: UInt32 = 0
         var offset: UInt64 = 0
         while offset < entry.compressedSize {
             try Task.checkCancellation()
-            let n = Int(min(1_048_576, entry.compressedSize - offset))
-            var bytes = [UInt8](repeating:0, count:n)
-            let readCount = bytes.withUnsafeMutableBytes { pread(fd, $0.baseAddress, n, off_t(entry.dataOffset + offset)) }
-            guard readCount == n else { throw SteamArchiveValidationError.malformed("truncated ZIP entry: \(entry.path)") }
-            crc = bytes.withUnsafeBytes { UInt32(truncatingIfNeeded: crc32(uLong(crc), $0.bindMemory(to:Bytef.self).baseAddress, uInt(n))) }
-            offset += UInt64(n)
+            let amount = Int(min(UInt64(bufferSize), entry.compressedSize - offset))
+            var buffer = [UInt8](repeating: 0, count: amount)
+            let readCount = buffer.withUnsafeMutableBytes {
+                pread(fd, $0.baseAddress, amount, off_t(entry.dataOffset + offset))
+            }
+            guard readCount == amount else {
+                throw SteamArchiveValidationError.malformed("truncated ZIP entry: \\(entry.path)")
+            }
+            crc = buffer.withUnsafeBytes {
+                UInt32(truncatingIfNeeded: crc32(uLong(crc), $0.bindMemory(to: Bytef.self).baseAddress, uInt(amount)))
+            }
+            offset += UInt64(amount)
         }
-        guard crc == entry.crc32 else { return [Bool](repeating:false, count:chunks.count) }
+        guard crc == entry.crc32 else { return [Bool](repeating: false, count: chunks.count) }
         return results
     }
 }
