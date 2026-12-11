@@ -75,7 +75,8 @@ enum LocalArchiveValidator {
     }
 
     static func verify(archive: URL, entries: [SteamArchiveEntry], installedRoot: URL,
-                       appID: UInt32, gameName: String) throws -> LocalArchiveVerificationReport {
+                       appID: UInt32, gameName: String,
+                       progress: @escaping (String, Int, Int) -> Void = { _, _, _ in }) throws -> LocalArchiveVerificationReport {
         let rootName = installedRoot.lastPathComponent
         SteamLog.event(code: "ZIP-LOCAL", message: "Starting installed-file comparison",
             details: "appID=\(appID); archive=\(archive.lastPathComponent); installedRoot=\(rootName); archiveEntries=\(entries.count)")
@@ -134,6 +135,7 @@ enum LocalArchiveValidator {
                 .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
             SVCrashLog.updateValidation(stage: "Comparing installed files",
                 currentFile: display, completedFiles: index, totalFiles: orderedFiles.count)
+            progress(display, index, orderedFiles.count)
 
             guard let entry = archiveFiles[key] else {
                 missing += 1
@@ -174,6 +176,7 @@ enum LocalArchiveValidator {
 
         SVCrashLog.updateValidation(stage: "Comparing installed files",
             currentFile: "", completedFiles: orderedFiles.count, totalFiles: orderedFiles.count)
+        progress("Completed", orderedFiles.count, orderedFiles.count)
         let unexpected = archiveFiles.keys.filter { installedFiles[$0] == nil }.sorted()
         return LocalArchiveVerificationReport(appID: appID, gameName: gameName,
             matched: matched, missing: missing, corrupted: corrupted, unexpected: unexpected.count,
