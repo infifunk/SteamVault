@@ -2012,6 +2012,8 @@ private struct ZIPValidatorScreen: View {
                           systemImage: report.passed ? "checkmark.seal.fill" : "xmark.octagon.fill")
                         .foregroundStyle(report.passed ? .green : .red)
                     LabeledContent("Game", value: report.gameName)
+                    LabeledContent("Expected files", value: String(report.matched + report.missing + report.corrupted))
+                    LabeledContent("Expected files", value: String(report.matched + report.missing + report.corrupted))
                     LabeledContent("Matched files", value: String(report.matched))
                     LabeledContent("Missing files", value: String(report.missing))
                     LabeledContent("Corrupted files", value: String(report.corrupted))
