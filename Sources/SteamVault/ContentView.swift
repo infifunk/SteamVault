@@ -157,37 +157,29 @@ struct ContentView: View {
                 GeometryReader { geometry in
                     DebugPerformanceOverlay(accentColor: accentColor)
                         .frame(width: 196, height: 92)
-                        .position(debugOverlayPosition)
-                        .allowsHitTesting(false)
-                        .overlay(alignment: .topTrailing) {
-                            // The grip alone is interactive; tapping the metrics never blocks the app.
-                            Color.clear
-                                .frame(width: 44, height: 28)
-                                .overlay(alignment: .topTrailing) {
-                                    Capsule()
-                                        .fill(accentColor.opacity(0.9))
-                                        .frame(width: 22, height: 4)
-                                        .padding(.top, 9)
-                                        .padding(.trailing, 9)
+                        .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                        .gesture(
+                            DragGesture(minimumDistance: 2)
+                                .onChanged { value in
+                                    if debugOverlayDragOrigin == nil { debugOverlayDragOrigin = debugOverlayPosition }
+                                    let origin = debugOverlayDragOrigin ?? debugOverlayPosition
+                                    let halfWidth: CGFloat = 98
+                                    let halfHeight: CGFloat = 46
+                                    let maxX = max(halfWidth, geometry.size.width - halfWidth)
+                                    let maxY = max(halfHeight, geometry.size.height - halfHeight)
+                                    debugOverlayPosition = CGPoint(
+                                        x: min(max(origin.x + value.translation.width, halfWidth), maxX),
+                                        y: min(max(origin.y + value.translation.height, halfHeight), maxY)
+                                    )
                                 }
-                                .contentShape(Rectangle())
-                                .gesture(
-                                    DragGesture(minimumDistance: 2)
-                                        .onChanged { value in
-                                            if debugOverlayDragOrigin == nil { debugOverlayDragOrigin = debugOverlayPosition }
-                                            let origin = debugOverlayDragOrigin ?? debugOverlayPosition
-                                            let halfWidth: CGFloat = 98
-                                            let halfHeight: CGFloat = 46
-                                            let maxX = max(halfWidth, geometry.size.width - halfWidth)
-                                            let maxY = max(halfHeight, geometry.size.height - halfHeight)
-                                            debugOverlayPosition = CGPoint(
-                                                x: min(max(origin.x + value.translation.width, halfWidth), maxX),
-                                                y: min(max(origin.y + value.translation.height, halfHeight), maxY)
-                                            )
-                                        }
-                                        .onEnded { _ in debugOverlayDragOrigin = nil }
-                                )
-                        }
+                                .onEnded { _ in debugOverlayDragOrigin = nil }
+                        )
+                        // Offset preserves the panel's own hit-test bounds; position() would
+                        // expand its layout frame to the full GeometryReader area.
+                        .offset(
+                            x: debugOverlayPosition.x - 98,
+                            y: debugOverlayPosition.y - 46
+                        )
                         .zIndex(10)
                 }
             }
