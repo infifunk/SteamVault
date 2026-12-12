@@ -87,13 +87,17 @@ It performs two separate comparisons:
 Reports include expected, matched, missing, corrupted/different, and unexpected file totals. Progress shows the current file and completed-file count while each comparison runs. The two comparison results are reported independently, so an incomplete Steam-manifest check does not overwrite the installed-file comparison result.
 
 ### Settings and diagnostics
-- Light, Dark, or System appearance.
-- Steam, Xbox, and animated PlayStation 3 Amethyst visual themes.
-- Bottom tab navigation or compact page-menu navigation.
-- Steam account management.
-- Optional diagnostic logging, disabled by default.
-- Separate exportable logs for Steam login, game downloads, game exports, and SteamVault app events.
-- Crash-log reporting when a crash report is available.
+- The **Account** section appears at the top of Settings. It shows the Steam profile avatar, account name, connection status, and a Sign out action when connected. When disconnected, it directs users to sign in from the login page.
+- **Appearance & Themes** groups the UI preference, system appearance, and visual theme controls.
+- Choose **Old UI** (bottom tab navigation) or **New UI** (compact page-menu navigation).
+- Choose Light, Dark, or System appearance.
+- Choose Steam, Xbox, or the animated PlayStation 3 Amethyst visual theme.
+- The optional, draggable **Debug Menu** can be enabled from Settings and remains available across screens.
+- The Debug Menu reports live process CPU usage, physical memory usage, and the device thermal state, refreshing approximately once per second.
+- Thermal-state labels use SteamVault's presentation: **Nominal** (green), **Warm** (yellow), and **Hot** (red).
+- Optional diagnostic logging is disabled by default.
+- Separate exportable logs are available for Steam login, game downloads, game exports, and SteamVault app events.
+- Crash-log reporting is available when a crash report is produced.
 
 Diagnostic logs do not record passwords or authentication tokens. Logging can be enabled or disabled in Settings, and logs can be reviewed, exported, or cleared from the app.
 
