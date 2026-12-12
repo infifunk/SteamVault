@@ -254,6 +254,7 @@ struct ContentView: View {
         guard !cachedUpdateJSON.isEmpty,
               let data = cachedUpdateJSON.data(using: .utf8),
               let update = try? JSONDecoder().decode(SteamVaultSourceVersion.self, from: data),
+              update.version != steamVaultDisplayVersion,
               dismissedUpdateID != update.id else { return nil }
         return update
     }
