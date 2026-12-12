@@ -234,7 +234,7 @@ struct SteamVaultUpdatesScreen: View {
                 Section("Latest Release") {
                     LabeledContent("Version", value: release.version)
                     LabeledContent("Build", value: release.buildVersion)
-                    LabeledContent("Published", value: release.date)
+                    LabeledContent("Published", value: ISO8601DateFormatter().date(from: release.date)?.formatted(date: .abbreviated, time: .omitted) ?? release.date)
                     LabeledContent("IPA Size", value: ByteCountFormatter.string(fromByteCount: Int64(release.size), countStyle: .file))
                     if let minimum = release.minOSVersion {
                         LabeledContent("Minimum iOS", value: minimum)
