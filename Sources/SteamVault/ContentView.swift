@@ -51,6 +51,23 @@ struct ContentView: View {
     @AppStorage("steamvault.update.cachedRelease") private var cachedUpdateJSON = ""
     @AppStorage("steamvault.update.dismissedRelease") private var dismissedUpdateID = ""
 
+    private var cachedUpdateRelease: SteamVaultSourceVersion? {
+        guard let data = cachedUpdateJSON.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(SteamVaultSourceVersion.self, from: data)
+    }
+
+    private func isCachedUpdateAvailable(_ release: SteamVaultSourceVersion) -> Bool {
+        let installed = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
+        let lhs = release.version.split(separator: ".").compactMap { Int($0) }
+        let rhs = installed.split(separator: ".").compactMap { Int($0) }
+        for index in 0..<max(lhs.count, rhs.count) {
+            let left = index < lhs.count ? lhs[index] : 0
+            let right = index < rhs.count ? rhs[index] : 0
+            if left != right { return left > right }
+        }
+        return false
+    }
+
     @AppStorage("steamvault.debug.overlay.enabled") private var debugOverlayEnabled = false
 
     private var scheme: ColorScheme? { VaultTheme(rawValue: theme)?.scheme }
@@ -152,6 +169,44 @@ struct ContentView: View {
                         .tabItem { Label("Settings", systemImage: "gearshape") }
                         .tag(VaultTab.settings)
                 }
+            }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if onboardingCompleted, let cached = cachedUpdateRelease,
+               isCachedUpdateAvailable(cached), dismissedUpdateID != cached.id {
+                NavigationLink {
+                    SteamVaultUpdatesScreen()
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "arrow.down.app.fill")
+                            .font(.title3)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("SteamVault update available")
+                                .font(.subheadline.weight(.semibold))
+                            Text("Version \\(cached.version) · Tap to view release notes")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button {
+                            dismissedUpdateID = cached.id
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.caption.weight(.bold))
+                                .padding(8)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Dismiss update notice")
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(.regularMaterial)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .padding(.horizontal, 12)
+                    .padding(.top, 6)
+                }
+                .buttonStyle(.plain)
             }
         }
         .overlay {
