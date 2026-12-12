@@ -15,10 +15,10 @@
 
 ## Current release
 
-**Version:** 0.2.13
+**Version:** 0.2.14
 
-- [Download SteamVault 0.2.13 IPA](https://github.com/infifunk/SteamVault/releases/download/v0.2.13/SteamVault-0.2.13.ipa)
-- [View release notes](https://github.com/infifunk/SteamVault/releases/tag/v0.2.13)
+- [Download SteamVault 0.2.14 IPA](https://github.com/infifunk/SteamVault/releases/download/v0.2.14/SteamVault-0.2.14.ipa)
+- [View release notes](https://github.com/infifunk/SteamVault/releases/tag/v0.2.14)
 - [View all releases](https://github.com/infifunk/SteamVault/releases)
 
 The published IPA is **unsigned**. Sign it with a compatible signing method before installing it on a device. The GitHub Actions workflow also creates a temporary build artifact; the public release asset above is the recommended download.
