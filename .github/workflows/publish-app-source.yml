@@ -37,10 +37,9 @@ jobs:
           DOWNLOAD_URL="$(jq -r '.browser_download_url' <<< "$ASSET")"
           SIZE="$(jq -r '.size' <<< "$ASSET")"
           SHA256="$(jq -r '.digest // "" | sub("^sha256:"; "")' <<< "$ASSET")"
-          BUILD_VERSION="2"
-          if [[ -f app-repo.json ]]; then
-            BUILD_VERSION="$(jq -r '.apps[0].versions[0].buildVersion // "2"' app-repo.json)"
-          fi
+          curl -fsSL "$DOWNLOAD_URL" -o "$RUNNER_TEMP/SteamVault-update.ipa"
+          unzip -p "$RUNNER_TEMP/SteamVault-update.ipa" Payload/SteamVault.app/Info.plist > "$RUNNER_TEMP/SteamVault-Info.plist"
+          BUILD_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$RUNNER_TEMP/SteamVault-Info.plist")"
           jq -n \
             --arg version "$VERSION" \
             --arg buildVersion "$BUILD_VERSION" \
