@@ -33,6 +33,15 @@ private final class SteamVaultUpdateModel: ObservableObject {
     @Published var error: String?
     @Published var downloadedIPA: URL?
     @Published var isDownloading = false
+    @Published var handoffMessage: String?
+
+    var sideStoreAvailable: Bool {
+        UIApplication.shared.canOpenURL(URL(string: "sidestore://")!)
+    }
+
+    var liveContainerAvailable: Bool {
+        UIApplication.shared.canOpenURL(URL(string: "livecontainer://")!)
+    }
 
     private let currentVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
     private let currentBuild = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
@@ -199,24 +208,34 @@ struct SteamVaultUpdatesScreen: View {
             }
             if let release = model.latest, let ipa = model.downloadedIPA, model.hasUpdate {
                 Section("Install Update") {
-                    Button {
-                        var components = URLComponents()
-                        components.scheme = "sidestore"
-                        components.host = "install"
-                        components.queryItems = [URLQueryItem(name: "url", value: release.downloadURL.absoluteString)]
-                        if let handoff = components.url {
-                            UIApplication.shared.open(handoff)
+                    if model.sideStoreAvailable {
+                        Button {
+                            var components = URLComponents()
+                            components.scheme = "sidestore"
+                            components.host = "install"
+                            components.queryItems = [URLQueryItem(name: "url", value: release.downloadURL.absoluteString)]
+                            guard let handoff = components.url else { return }
+                            UIApplication.shared.open(handoff) { opened in
+                                model.handoffMessage = opened
+                                    ? "SideStore was opened with the SteamVault update."
+                                    : "SideStore could not be opened. Try another install method."
+                            }
+                        } label: {
+                            Label("Install with SideStore", systemImage: "arrow.up.forward.app")
                         }
-                    } label: {
-                        Label("Install with SideStore", systemImage: "arrow.up.forward.app")
+                    }
+                    if model.liveContainerAvailable {
+                        ShareLink(item: ipa) {
+                            Label("Install with LiveContainer", systemImage: "square.and.arrow.up")
+                        }
                     }
                     ShareLink(item: ipa) {
-                        Label("Open in LiveContainer", systemImage: "square.and.arrow.up")
+                        Label("Save / Share IPA", systemImage: "folder")
                     }
-                    ShareLink(item: ipa) {
-                        Label("Save IPA Manually", systemImage: "folder")
+                    if let message = model.handoffMessage {
+                        Text(message).font(.footnote).foregroundStyle(.secondary)
                     }
-                    Text("SideStore installs the hosted release directly. LiveContainer receives the verified IPA through its share extension; choose Install in LiveContainer when prompted. Save IPA Manually lets you save or share the verified file.")
+                    Text("The IPA is downloaded and verified before these options appear. LiveContainer opens its share extension; select its Install action. Save / Share IPA opens the iOS share sheet, where you can save it to Files.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
