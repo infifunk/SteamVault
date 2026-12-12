@@ -1181,7 +1181,7 @@ private struct SettingsScreen: View {
             }
             Section("Debug") {
                 Toggle("Enable Debug Overlay", isOn: $debugOverlayEnabled)
-                Text("Shows live app memory, app CPU load, GPU instrumentation status, and device thermal state across SteamVault screens. GPU load is shown only when a supported measurement is available.")
+                Text("Shows live SteamVault process CPU load, physical memory footprint, and device thermal state across every screen. Updates approximately once per second.")
                     .font(.footnote).foregroundStyle(.secondary)
                 Toggle("Enable Diagnostics Log", isOn: Binding(get: { SteamLog.isEnabled }, set: { SteamLog.setEnabled($0) }))
                 Text("Off by default. Records Steam login, network, download and verification events locally. Credentials and tokens are never logged.")
