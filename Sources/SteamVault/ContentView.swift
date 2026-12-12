@@ -222,7 +222,7 @@ struct ContentView: View {
         }
     }
 
-    private var cachedUpdateBanner: CachedSteamVaultUpdate? {
+    private var cachedUpdateBanner: SteamVaultSourceVersion? {
         guard !cachedUpdateJSON.isEmpty,
               let data = cachedUpdateJSON.data(using: .utf8),
               let update = try? JSONDecoder().decode(SteamVaultSourceVersion.self, from: data),
