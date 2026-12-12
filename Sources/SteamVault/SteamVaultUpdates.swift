@@ -1,5 +1,6 @@
 import SwiftUI
 import CryptoKit
+import UIKit
 
 private let steamVaultSourceURL = URL(string: "https://raw.githubusercontent.com/infifunk/SteamVault/main/app-repo.json")!
 
@@ -35,6 +36,15 @@ private final class SteamVaultUpdateModel: ObservableObject {
 
     private let currentVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
     private let currentBuild = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
+
+    init() {
+        if let cached = UserDefaults.standard.string(forKey: "steamvault.update.cachedRelease"),
+           let data = cached.data(using: .utf8),
+           let release = try? JSONDecoder().decode(SteamVaultSourceVersion.self, from: data) {
+            latest = release
+            status = "Previously discovered update"
+        }
+    }
 
     var hasUpdate: Bool {
         guard let latest else { return false }
