@@ -49,7 +49,6 @@ struct ContentView: View {
     @State private var debugOverlayPosition = CGPoint(x: 112, y: 112)
     @State private var debugOverlayGrabOffset: CGPoint?
 
-    @State private var showingAccountSignIn = false
     @AppStorage("steamvault.debug.overlay.enabled") private var debugOverlayEnabled = false
 
     private var scheme: ColorScheme? { VaultTheme(rawValue: theme)?.scheme }
@@ -1221,11 +1220,9 @@ private struct SettingsScreen: View {
                 .padding(.vertical, 6)
 
                 if library.accountName == nil && SteamSignIn.accountName == nil {
-                    Button {
-                        showingAccountSignIn = true
-                    } label: {
-                        Label("Sign in to Steam", systemImage: "person.crop.circle.badge.checkmark")
-                    }
+                    Text("No Steam account connected. Please login from the login page.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 } else {
                     Button(role: .destructive) {
                         SteamSignIn.signOut()
@@ -1270,7 +1267,6 @@ private struct SettingsScreen: View {
         }
         .scrollContentBackground(.hidden)
         .background(SteamVaultBackdrop())
-        .sheet(isPresented: $showingAccountSignIn) { SteamSignInSheet() }
     }
 }
 
