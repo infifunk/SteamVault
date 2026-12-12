@@ -186,29 +186,35 @@ struct ContentView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 pageStyleHeader
-                ScrollView(.vertical) {
-                    Group {
-                        switch pageStyleTab {
-                        case .library:
+                Group {
+                    if pageStyleTab == .library {
+                        ScrollView(.vertical) {
                             pageStyleDashboard
-                        case .downloads:
-                            DownloadsScreen(library: library)
-                        case .zipValidator:
-                            ZIPValidatorScreen(library: library)
-                        case .storage:
-                            InternalStorageScreen(library: library)
-                        case .settings:
-                            SettingsScreen(library: library, theme: $theme, visualTheme: $visualTheme, navigationStyle: $navigationStyle)
+                                .padding(.horizontal, 16)
+                                .padding(.top, 12)
+                                .padding(.bottom, 30)
                         }
+                        .scrollIndicators(.hidden)
+                    } else {
+                        Group {
+                            switch pageStyleTab {
+                            case .library:
+                                pageStyleDashboard
+                            case .downloads:
+                                DownloadsScreen(library: library)
+                            case .zipValidator:
+                                ZIPValidatorScreen(library: library)
+                            case .storage:
+                                InternalStorageScreen(library: library)
+                            case .settings:
+                                SettingsScreen(library: library, theme: $theme, visualTheme: $visualTheme, navigationStyle: $navigationStyle)
+                            }
+                        }
+                        .transition(.opacity.combined(with: .move(edge: .trailing)))
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 12)
-                    .padding(.bottom, 30)
-                    .id(pageStyleTab)
-                    .transition(.opacity.combined(with: .move(edge: .trailing)))
                 }
-                .scrollIndicators(.hidden)
+                .id(pageStyleTab)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
             .background(SteamVaultBackdrop().ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
