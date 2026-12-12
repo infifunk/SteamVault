@@ -70,9 +70,16 @@ private final class SteamVaultUpdateModel: ObservableObject {
         status = nil
         defer { isChecking = false }
         do {
-            var request = URLRequest(url: steamVaultSourceURL)
+            // GitHub's raw-content CDN can briefly serve an older app-repo.json.
+            // A unique query prevents the CDN from reusing a stale cached response.
+            var components = URLComponents(url: steamVaultSourceURL, resolvingAgainstBaseURL: false)
+            components?.queryItems = [URLQueryItem(name: "refresh", value: UUID().uuidString)]
+            guard let freshSourceURL = components?.url else { throw UpdateError.invalidFeed }
+            var request = URLRequest(url: freshSourceURL)
             request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
             request.setValue("application/json", forHTTPHeaderField: "Accept")
+            request.setValue("no-cache, no-store, max-age=0", forHTTPHeaderField: "Cache-Control")
+            request.setValue("no-cache", forHTTPHeaderField: "Pragma")
             request.setValue("SteamVault iOS updater", forHTTPHeaderField: "User-Agent")
             let (data, response) = try await URLSession.shared.data(for: request)
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
