@@ -200,12 +200,38 @@ struct SteamVaultUpdatesScreen: View {
 
 
     private static func renderMarkdown(_ markdown: String) -> AttributedString {
+        // Release notes may contain plain URLs as well as Markdown links.
+        // Turn standalone URLs into Markdown links so SwiftUI makes them tappable.
+        let pattern = #"https?://[^\s<>]+"#
+        let expression = try? NSRegularExpression(pattern: pattern)
+        let original = markdown as NSString
+        var linked = markdown
+        let matches = expression?.matches(
+            in: markdown,
+            range: NSRange(location: 0, length: original.length)
+        ) ?? []
+        for match in matches.reversed() {
+            let preceding = match.range.location > 0
+                ? original.substring(with: NSRange(location: match.range.location - 1, length: 1))
+                : ""
+            // Do not rewrite the destination of an existing [label](url) link.
+            if preceding == "(" { continue }
+            let candidate = original.substring(with: match.range)
+            let url = String(candidate.drop(while: { $0 == "<" }))
+                .trimmingCharacters(in: CharacterSet(charactersIn: ".,;:!?)"))
+            guard !url.isEmpty, URL(string: url) != nil else { continue }
+            let urlLength = (url as NSString).length
+            let range = NSRange(location: match.range.location, length: urlLength)
+            if let swiftRange = Range(range, in: linked) {
+                linked.replaceSubrange(swiftRange, with: "[\(url)](\(url))")
+            }
+        }
         let options = AttributedString.MarkdownParsingOptions(
             interpretedSyntax: .full,
             failurePolicy: .returnPartiallyParsedIfPossible,
             languageCode: nil
         )
-        return (try? AttributedString(markdown: markdown, options: options)) ?? AttributedString(markdown)
+        return (try? AttributedString(markdown: linked, options: options)) ?? AttributedString(markdown)
     }
 
     var body: some View {
