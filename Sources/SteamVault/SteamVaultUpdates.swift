@@ -246,33 +246,45 @@ struct SteamVaultUpdatesScreen: View {
                         .markdownTheme(.gitHub)
                         .markdownBlockStyle(\.heading1) { configuration in
                             configuration.label
+                                .lineLimit(nil)
                                 .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                                 .markdownTextStyle {
                                     FontSize(.em(1.65))
                                 }
                         }
                         .markdownBlockStyle(\.heading2) { configuration in
                             configuration.label
+                                .lineLimit(nil)
                                 .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                                 .markdownTextStyle {
                                     FontSize(.em(1.3))
                                 }
                         }
                         .markdownBlockStyle(\.heading3) { configuration in
                             configuration.label
+                                .lineLimit(nil)
                                 .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .markdownBlockStyle(\.heading4) { configuration in
                             configuration.label
+                                .lineLimit(nil)
                                 .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .markdownBlockStyle(\.heading5) { configuration in
                             configuration.label
+                                .lineLimit(nil)
                                 .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .markdownBlockStyle(\.heading6) { configuration in
                             configuration.label
+                                .lineLimit(nil)
                                 .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .tint(.accentColor)
                         .textSelection(.enabled)
