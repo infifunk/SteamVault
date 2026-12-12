@@ -196,22 +196,23 @@ struct SteamVaultUpdatesScreen: View {
                         .disabled(model.isDownloading)
                     }
                     if let ipa = model.downloadedIPA {
-                        ShareLink(item: ipa) {
-                            Label("Continue in Sideloading App", systemImage: "square.and.arrow.up")
+                        Section("Install Update") {
+                            Button {
+                                guard let handoff = URL(string: "sidestore://install?url=\\(latest.downloadURL.absoluteString.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? latest.downloadURL.absoluteString)") else { return }
+                                UIApplication.shared.open(handoff)
+                            } label: {
+                                Label("Install with SideStore", systemImage: "arrow.up.forward.app")
+                            }
+                            ShareLink(item: ipa) {
+                                Label("Open in LiveContainer", systemImage: "square.and.arrow.up")
+                            }
+                            ShareLink(item: ipa) {
+                                Label("Save IPA Manually", systemImage: "folder")
+                            }
+                            Text("SideStore installs the hosted release directly. LiveContainer receives the verified IPA through its share extension; choose Install in LiveContainer when prompted. Save IPA Manually lets you save or share the verified file.")
+                                .font(.footnote).foregroundStyle(.secondary)
                         }
                     }
-                }
-            }
-            Section("SteamVault Source") {
-                Text("Add this source to SideStore, AltStore, or another compatible source-based installer to receive SteamVault release updates there.")
-                    .font(.footnote).foregroundStyle(.secondary)
-                ShareLink(item: steamVaultSourceURL) {
-                    Label("Share Source URL", systemImage: "square.and.arrow.up")
-                }
-                Button {
-                    UIPasteboard.general.url = steamVaultSourceURL
-                } label: {
-                    Label("Copy Source URL", systemImage: "doc.on.doc")
                 }
             }
         }
