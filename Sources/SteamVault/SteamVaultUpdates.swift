@@ -300,7 +300,7 @@ struct SteamVaultUpdatesScreen: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(Color(uiColor: .systemBackground))
+        .background(SteamVaultBackdrop())
         .navigationTitle("Updates")
         .navigationBarTitleDisplayMode(.inline)
         .task {
