@@ -49,7 +49,7 @@ private final class SteamVaultUpdateModel: ObservableObject {
     var hasUpdate: Bool {
         guard let latest else { return false }
         return isNewer(latest.version, than: currentVersion) ||
-            (latest.version == currentVersion && Int(latest.buildVersion) ?? 0 > (Int(currentBuild) ?? 0))
+            (latest.version == currentVersion && ((Int(latest.buildVersion) ?? 0) > (Int(currentBuild) ?? 0)))
     }
 
     func checkForUpdates() async {
