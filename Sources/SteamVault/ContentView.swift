@@ -152,7 +152,7 @@ struct ContentView: View {
         }
         .overlay(alignment: .topLeading) {
             if onboardingCompleted && debugOverlayEnabled {
-                DebugPerformanceOverlay()
+                DebugPerformanceOverlay(accentColor: accentColor)
                     .padding(.top, navigationStyle == "Menu" ? (isNavigationTrayOpen ? 300 : 58) : 58)
                     .padding(.leading, 12)
                     .zIndex(10)
