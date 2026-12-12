@@ -18,6 +18,7 @@ final class DownloadBackgroundService {
     private var expiration: (() -> Void)?
     private var downloadName = "Steam download"
     private var isActive = false
+    private static let silentAudioPreferenceKey = "steamvault.debug.silentAudio.enabled"
     private var notificationPermissionRequested = false
 
     private init() {}
@@ -28,11 +29,10 @@ final class DownloadBackgroundService {
         downloadName = name
         expiration = onExpiration
         requestNotificationPermission()
+        startSilentAudioIfEnabled()
 
         if #available(iOS 26.0, *) {
             submitContinuedTask()
-        } else {
-            startSilentAudioFallback()
         }
     }
 
@@ -85,7 +85,7 @@ final class DownloadBackgroundService {
         }
 
         guard registered else {
-            SteamLog.event("[bg-download] continued-processing registration failed; using audio fallback")
+            SteamLog.event("[bg-download] continued-processing registration failed; audio fallback remains user-controlled")
             startSilentAudioFallback()
             return
         }
@@ -133,10 +133,23 @@ final class DownloadBackgroundService {
         SteamLog.event("[bg-download] continued-processing task started")
     }
 
-    // Compatibility path for iOS 17–25. This is intentionally active only
-    // during an explicitly user-started download and is stopped immediately
-    // when that download ends. iOS may still interrupt or terminate it.
+    /// The Debug preference is opt-in and may be changed while a download is active.
+    func setSilentAudioEnabled(_ enabled: Bool) {
+        UserDefaults.standard.set(enabled, forKey: Self.silentAudioPreferenceKey)
+        guard isActive else { return }
+        if enabled { startSilentAudioFallback() } else { stopSilentAudio() }
+    }
+
+    private func startSilentAudioIfEnabled() {
+        guard UserDefaults.standard.bool(forKey: Self.silentAudioPreferenceKey) else { return }
+        startSilentAudioFallback()
+    }
+
+    // Optional compatibility path. It runs only when explicitly enabled in
+    // Settings › Debug and only while a user-started download is active.
+    // iOS may still interrupt or terminate it; this is not a runtime guarantee.
     private func startSilentAudioFallback() {
+        guard audioPlayer == nil else { return }
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
@@ -171,9 +184,9 @@ final class DownloadBackgroundService {
                               userInfo: [NSLocalizedDescriptionKey: "Silent audio could not start."])
             }
             audioPlayer = player
-            SteamLog.event("[bg-download] legacy silent-audio fallback started")
+            SteamLog.event("[bg-download] user-enabled silent-audio fallback started")
         } catch {
-            SteamLog.event("[bg-download] legacy background audio unavailable: \(error.localizedDescription)")
+            SteamLog.event("[bg-download] user-enabled background audio unavailable: \(error.localizedDescription)")
         }
     }
 
