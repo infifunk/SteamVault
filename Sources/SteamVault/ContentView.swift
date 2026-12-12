@@ -1093,6 +1093,7 @@ private struct DownloadsScreen: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
+        .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(SteamVaultBackdrop())
     }
@@ -1467,6 +1468,7 @@ private struct SettingsScreen: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
+        .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(SteamVaultBackdrop())
     }
@@ -1540,6 +1542,7 @@ private struct InternalStorageScreen: View {
                 Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
             }
         }
+        .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(SteamVaultBackdrop())
         .navigationTitle("Storage")
@@ -2390,6 +2393,7 @@ private struct ZIPValidatorScreen: View {
                 Section("Manifest Records") { ForEach(report.depotRecords, id: \.self) { Text($0).font(.caption.monospaced()) } }
             }
         }
+        .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(SteamVaultBackdrop())
         .sheet(isPresented: $isImporting) {
