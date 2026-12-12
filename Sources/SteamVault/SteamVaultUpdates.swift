@@ -286,12 +286,15 @@ struct SteamVaultUpdatesScreen: View {
                         }
                     }
                     ShareLink(item: ipa) {
+                        Label("Send to FlareStore", systemImage: "square.and.arrow.up")
+                    }
+                    ShareLink(item: ipa) {
                         Label("Save / Share IPA", systemImage: "folder")
                     }
                     if let message = model.handoffMessage {
                         Text(message).font(.footnote).foregroundStyle(.secondary)
                     }
-                    Text("The IPA is downloaded and verified before these options appear. LiveContainer opens its share extension; select its Install action. Save / Share IPA opens the iOS share sheet, where you can save it to Files.")
+                    Text("The IPA is downloaded and verified before these options appear. LiveContainer opens its share extension; select its Install action. Send to FlareStore opens the iOS share sheet: choose FlareStore if it is offered. If it is not listed, save the IPA to Files, then import it in FlareStore using its + Import option and sign/install it there. Save / Share IPA is the general Files export option.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
