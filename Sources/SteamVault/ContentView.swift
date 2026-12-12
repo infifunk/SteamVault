@@ -199,11 +199,15 @@ struct ContentView: View {
             if onboardingCompleted, let cached = cachedUpdateBanner {
                 HStack(spacing: 10) {
                     Image(systemName: "arrow.up.circle.fill").foregroundStyle(.white)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("SteamVault update available").font(.subheadline.weight(.semibold))
-                        Text("Version \(cached.version) is ready to view in Settings → Updates.")
-                            .font(.caption).opacity(0.9)
+                    Button { tab = .settings } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("SteamVault update available").font(.subheadline.weight(.semibold))
+                            Text("Version \(cached.version) is ready to view in Settings → Updates.")
+                                .font(.caption).opacity(0.9)
+                        }
+                        .foregroundStyle(.white)
                     }
+                    .buttonStyle(.plain)
                     Spacer(minLength: 4)
                     Button { dismissedUpdateID = cached.id } label: {
                         Image(systemName: "xmark").font(.caption.weight(.bold)).padding(8)
