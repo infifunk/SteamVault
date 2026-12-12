@@ -3,6 +3,7 @@ name: Publish App Source
 on:
   release:
     types: [published]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -37,14 +38,18 @@ jobs:
           SIZE="$(jq -r '.size' <<< "$ASSET")"
           SHA256="$(jq -r '.digest // "" | sub("^sha256:"; "")' <<< "$ASSET")"
           curl -fsSL "$DOWNLOAD_URL" -o "$RUNNER_TEMP/SteamVault-update.ipa"
-          ACTUAL_SHA256="$(shasum -a 256 "$RUNNER_TEMP/SteamVault-update.ipa" | awk '{print $1}')"
+          ACTUAL_SHA256="$(sha256sum "$RUNNER_TEMP/SteamVault-update.ipa" | awk '{print $1}')"
           if [[ -n "$SHA256" && "$SHA256" != "$ACTUAL_SHA256" ]]; then
             echo "::error::GitHub release asset digest did not match the downloaded IPA."
             exit 1
           fi
           SHA256="$ACTUAL_SHA256"
           unzip -p "$RUNNER_TEMP/SteamVault-update.ipa" Payload/SteamVault.app/Info.plist > "$RUNNER_TEMP/SteamVault-Info.plist"
-          BUILD_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$RUNNER_TEMP/SteamVault-Info.plist")"
+          BUILD_VERSION="$(python3 -c 'import plistlib,sys; print(plistlib.load(open(sys.argv[1], "rb"))["CFBundleVersion"])' "$RUNNER_TEMP/SteamVault-Info.plist")"
+          if [[ -z "$BUILD_VERSION" ]]; then
+            echo "::error::Could not read CFBundleVersion from the IPA."
+            exit 1
+          fi
           jq -n \
             --arg version "$VERSION" \
             --arg buildVersion "$BUILD_VERSION" \
@@ -82,7 +87,7 @@ jobs:
                     size: $size,
                     minOSVersion: "17.0"
                   } + (if $sha256 != "" then {sha256: $sha256} else {} end)]
-                  + (($previous[0].apps[0].versions // []) | map(select(.version != $version))) 
+                  + (($previous[0].apps[0].versions // []) | map(select(.version != $version)))
                 )[:10]
               }]
             }' > app-repo.json
