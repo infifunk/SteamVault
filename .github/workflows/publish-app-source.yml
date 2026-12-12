@@ -18,6 +18,8 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Build AltStore-compatible source from GitHub release
         env:
@@ -29,6 +31,7 @@ jobs:
             RELEASE_TAG="$(gh release view --json tagName --jq .tagName)"
           fi
           echo "Publishing app source for ${RELEASE_TAG}"
+          echo "RELEASE_TAG=${RELEASE_TAG}" >> "$GITHUB_ENV"
           RELEASE_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}")"
           VERSION="$(jq -r '.tag_name | ltrimstr("v")' <<< "$RELEASE_JSON")"
           PUBLISHED_AT="$(jq -r '.published_at // .created_at' <<< "$RELEASE_JSON")"
@@ -110,4 +113,4 @@ jobs:
             exit 0
           fi
           git commit -m "Update SteamVault app source for ${RELEASE_TAG}"
-          git push
+          git push origin HEAD:main
