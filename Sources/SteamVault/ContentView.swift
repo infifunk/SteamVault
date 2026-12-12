@@ -41,7 +41,6 @@ struct ContentView: View {
     @AppStorage("steamvault.onboarding.completed") private var onboardingCompleted = false
     @Environment(\.colorScheme) private var colorScheme
     @State private var tab: VaultTab = .library
-    @State private var pageStyleTab: VaultTab = .library
     @State private var search = ""
     @FocusState private var isSearchFocused: Bool
     @State private var showCrashNotice = SVCrashLog.hasCrashLog
@@ -76,7 +75,48 @@ struct ContentView: View {
                     onFinish: { onboardingCompleted = true }
                 )
             } else if navigationStyle == "Menu" {
-                pageStyleInterface
+                NavigationStack {
+                    ZStack(alignment: .topLeading) {
+                        menuPage
+                        if isNavigationTrayOpen {
+                            VStack(alignment: .leading, spacing: 4) {
+                                trayButton("Library", icon: "square.grid.2x2.fill", tab: .library)
+                                trayButton("Downloads", icon: "arrow.down.circle", tab: .downloads)
+                                trayButton("ZIP Validator", icon: "checkmark.seal", tab: .zipValidator)
+                                trayButton("Storage", icon: "internaldrive", tab: .storage)
+                                trayButton("Settings", icon: "gearshape", tab: .settings)
+                            }
+                            .padding(10)
+                            .frame(maxWidth: 250, alignment: .leading)
+                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.primary.opacity(0.08)))
+                            .shadow(color: .black.opacity(0.18), radius: 18, y: 8)
+                            .padding(.leading, 12)
+                            .padding(.top, 6)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                            .zIndex(2)
+                        }
+                    }
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button {
+                                withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { isNavigationTrayOpen.toggle() }
+                            } label: {
+                                Image(systemName: isNavigationTrayOpen ? "xmark" : "line.3.horizontal")
+                                    .font(.title2.weight(.semibold))
+                                    .frame(width: 36, height: 36)
+                                    .contentShape(Rectangle())
+                            }
+                            .accessibilityLabel(isNavigationTrayOpen ? "Close navigation menu" : "Open navigation menu")
+                        }
+                        if tab == .library {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                NavigationLink { AccountScreen(library: library) } label: { SteamProfileAvatar(size: 30) }
+                                    .accessibilityLabel("Steam account")
+                            }
+                        }
+                    }
+                }
             } else {
                 TabView(selection: $tab) {
                     NavigationStack {
@@ -180,248 +220,6 @@ struct ContentView: View {
                 }.padding(24).navigationTitle("Crash Report").navigationBarTitleDisplayMode(.inline)
             }
         }
-    }
-
-    private var pageStyleInterface: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                pageStyleHeader
-                Group {
-                    if pageStyleTab == .library {
-                        ScrollView(.vertical) {
-                            pageStyleDashboard
-                                .padding(.horizontal, 16)
-                                .padding(.top, 12)
-                                .padding(.bottom, 30)
-                        }
-                        .scrollIndicators(.hidden)
-                        .refreshable { await library.refresh() }
-                    } else {
-                        Group {
-                            switch pageStyleTab {
-                            case .library:
-                                pageStyleDashboard
-                            case .downloads:
-                                DownloadsScreen(library: library)
-                            case .zipValidator:
-                                ZIPValidatorScreen(library: library)
-                            case .storage:
-                                InternalStorageScreen(library: library)
-                            case .settings:
-                                SettingsScreen(library: library, theme: $theme, visualTheme: $visualTheme, navigationStyle: $navigationStyle)
-                            }
-                        }
-                        .transition(.opacity.combined(with: .move(edge: .trailing)))
-                    }
-                }
-                .id(pageStyleTab)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
-            .background(SteamVaultBackdrop().ignoresSafeArea())
-            .toolbar(.hidden, for: .navigationBar)
-            .animation(.spring(response: 0.38, dampingFraction: 0.88), value: pageStyleTab)
-        }
-    }
-
-    private var pageStyleHeader: some View {
-        HStack(spacing: 12) {
-            if pageStyleTab != .library {
-                Button {
-                    withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) { pageStyleTab = .library }
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .frame(width: 42, height: 42)
-                        .background(.ultraThinMaterial, in: Circle())
-                }
-                .accessibilityLabel("Back to library dashboard")
-            } else {
-                Image(systemName: "gamecontroller.fill")
-                    .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(accentColor)
-                    .frame(width: 42, height: 42)
-                    .background(accentColor.opacity(0.13), in: Circle())
-            }
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(pageStyleTab == .library ? "SteamVault" : pageStyleTitle)
-                    .font(.system(size: 22, weight: .bold, design: .rounded))
-                Text(pageStyleTab == .library ? "v\\(steamVaultDisplayVersion) · YOUR GAME LIBRARY" : "STEAMVAULT")
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                    .tracking(1.25)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 4)
-            if pageStyleTab == .library {
-                NavigationLink { AccountScreen(library: library) } label: {
-                    SteamProfileAvatar(size: 38)
-                }
-                .accessibilityLabel("Steam account")
-            } else {
-                Button {
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { isNavigationTrayOpen.toggle() }
-                } label: {
-                    Image(systemName: "square.grid.2x2")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .frame(width: 42, height: 42)
-                        .background(.ultraThinMaterial, in: Circle())
-                }
-                .accessibilityLabel("Open page selector")
-                .popover(isPresented: $isNavigationTrayOpen, arrowEdge: .top) {
-                    pageStylePageSelector
-                        .presentationCompactAdaptation(.popover)
-                }
-            }
-        }
-        .padding(.horizontal, 18)
-        .padding(.top, 8)
-        .padding(.bottom, 12)
-    }
-
-    private var pageStyleTitle: String {
-        switch pageStyleTab {
-        case .library: return "Your Library"
-        case .downloads: return "Downloads"
-        case .zipValidator: return "ZIP Validator"
-        case .storage: return "Storage"
-        case .settings: return "Settings"
-        }
-    }
-
-    private var pageStylePageSelector: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            pageStyleSelectorButton("Library", icon: "square.grid.2x2.fill", destination: .library)
-            pageStyleSelectorButton("Downloads", icon: "arrow.down.circle", destination: .downloads)
-            pageStyleSelectorButton("ZIP Validator", icon: "checkmark.seal", destination: .zipValidator)
-            pageStyleSelectorButton("Storage", icon: "internaldrive", destination: .storage)
-            pageStyleSelectorButton("Settings", icon: "gearshape", destination: .settings)
-        }
-        .padding(12)
-        .frame(minWidth: 210)
-    }
-
-    private func pageStyleSelectorButton(_ title: String, icon: String, destination: VaultTab) -> some View {
-        Button {
-            isNavigationTrayOpen = false
-            withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) { pageStyleTab = destination }
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: icon).frame(width: 22)
-                Text(title)
-                Spacer()
-                if pageStyleTab == destination { Image(systemName: "checkmark").font(.caption.bold()) }
-            }
-            .font(.subheadline.weight(pageStyleTab == destination ? .semibold : .medium))
-            .foregroundStyle(pageStyleTab == destination ? accentColor : Color.primary)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 11)
-            .background(pageStyleTab == destination ? accentColor.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 12))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var pageStyleDashboard: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            ZStack(alignment: .bottomLeading) {
-                RoundedRectangle(cornerRadius: 26, style: .continuous)
-                    .fill(LinearGradient(colors: [accentColor.opacity(0.30), Color(uiColor: .secondarySystemBackground).opacity(0.94), Color(uiColor: .systemBackground)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                SteamVaultBackdrop()
-                    .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-                    .opacity(0.75)
-                VStack(alignment: .leading, spacing: 9) {
-                    Text("YOUR LIBRARY")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .tracking(2)
-                        .foregroundStyle(accentColor)
-                    Text("Your games.\nYour collection.")
-                        .font(.system(size: 30, weight: .bold, design: .rounded))
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text("Browse, download, and manage your Steam games.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    HStack(spacing: 9) {
-                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                        TextField("Search your library...", text: $search)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .focused($isSearchFocused)
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 13)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 15))
-                    .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(accentColor.opacity(0.25)))
-                }
-                .padding(20)
-            }
-            .frame(minHeight: 238)
-            .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(accentColor.opacity(0.25)))
-
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 11), GridItem(.flexible(), spacing: 11)], spacing: 11) {
-                pageStyleActionCard("Downloads", subtitle: library.activeDownloadAppID == nil ? "Recent transfers" : "Download in progress", icon: "arrow.down.to.line", destination: .downloads)
-                pageStyleActionCard("ZIP Validator", subtitle: "Verify game archives", icon: "checkmark.shield", destination: .zipValidator)
-                pageStyleActionCard("Storage", subtitle: "Manage local files", icon: "externaldrive", destination: .storage)
-                pageStyleActionCard("Settings", subtitle: "Customize SteamVault", icon: "slider.horizontal.3", destination: .settings)
-            }
-
-            HStack(alignment: .firstTextBaseline) {
-                Text("Your Games").font(.title2.bold())
-                Spacer()
-                Text("\(library.libraryApps.count) titles").font(.caption.weight(.medium)).foregroundStyle(.secondary)
-            }
-            if library.isLoading && library.libraryApps.isEmpty {
-                ProgressView("Loading your Steam library…").frame(maxWidth: .infinity).padding(28)
-            } else if let error = library.errorMessage, library.libraryApps.isEmpty {
-                ContentUnavailableView("Unable to load library", systemImage: "wifi.exclamationmark", description: Text(error))
-            } else if apps.isEmpty {
-                WelcomeShelf(isConnected: library.accountName != nil)
-            } else {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 14) {
-                    ForEach(apps, id: \.appID) { app in
-                        NavigationLink { GameScreen(app: app, library: library) } label: {
-                            GameTile(app: app)
-                                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 17))
-                                .overlay(RoundedRectangle(cornerRadius: 17).strokeBorder(Color.primary.opacity(0.07)))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-            if library.activeDownloadAppID != nil || library.isDownloadPaused {
-                Button {
-                    withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) { pageStyleTab = .downloads }
-                } label: {
-                    ActiveDownloadBanner(library: library)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-    }
-
-    private func pageStyleActionCard(_ title: String, subtitle: String, icon: String, destination: VaultTab) -> some View {
-        Button {
-            withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) { pageStyleTab = destination }
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: icon)
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(accentColor)
-                    .frame(width: 42, height: 42)
-                    .background(accentColor.opacity(0.13), in: RoundedRectangle(cornerRadius: 13))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.subheadline.weight(.bold)).foregroundStyle(.primary)
-                    Text(subtitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(accentColor.opacity(0.20)))
-        }
-        .buttonStyle(.plain)
     }
 
     private func trayButton(_ title: String, icon: String, tab destination: VaultTab) -> some View {
@@ -1093,7 +891,6 @@ private struct DownloadsScreen: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
-        .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(SteamVaultBackdrop())
     }
