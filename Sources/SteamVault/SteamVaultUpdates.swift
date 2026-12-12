@@ -195,24 +195,29 @@ struct SteamVaultUpdatesScreen: View {
                         }
                         .disabled(model.isDownloading)
                     }
-                    if let ipa = model.downloadedIPA {
-                        Section("Install Update") {
-                            Button {
-                                guard let handoff = URL(string: "sidestore://install?url=\\(latest.downloadURL.absoluteString.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? latest.downloadURL.absoluteString)") else { return }
-                                UIApplication.shared.open(handoff)
-                            } label: {
-                                Label("Install with SideStore", systemImage: "arrow.up.forward.app")
-                            }
-                            ShareLink(item: ipa) {
-                                Label("Open in LiveContainer", systemImage: "square.and.arrow.up")
-                            }
-                            ShareLink(item: ipa) {
-                                Label("Save IPA Manually", systemImage: "folder")
-                            }
-                            Text("SideStore installs the hosted release directly. LiveContainer receives the verified IPA through its share extension; choose Install in LiveContainer when prompted. Save IPA Manually lets you save or share the verified file.")
-                                .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            if let release = model.latest, let ipa = model.downloadedIPA, model.hasUpdate {
+                Section("Install Update") {
+                    Button {
+                        var components = URLComponents()
+                        components.scheme = "sidestore"
+                        components.host = "install"
+                        components.queryItems = [URLQueryItem(name: "url", value: release.downloadURL.absoluteString)]
+                        if let handoff = components.url {
+                            UIApplication.shared.open(handoff)
                         }
+                    } label: {
+                        Label("Install with SideStore", systemImage: "arrow.up.forward.app")
                     }
+                    ShareLink(item: ipa) {
+                        Label("Open in LiveContainer", systemImage: "square.and.arrow.up")
+                    }
+                    ShareLink(item: ipa) {
+                        Label("Save IPA Manually", systemImage: "folder")
+                    }
+                    Text("SideStore installs the hosted release directly. LiveContainer receives the verified IPA through its share extension; choose Install in LiveContainer when prompted. Save IPA Manually lets you save or share the verified file.")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
             }
         }
