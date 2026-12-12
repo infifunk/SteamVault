@@ -104,7 +104,7 @@ private final class SteamVaultUpdateModel: ObservableObject {
         error = nil
         downloadedIPA = nil
         let temporaryURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("SteamVault-\\(UUID().uuidString).ipa")
+            .appendingPathComponent("SteamVault-\(UUID().uuidString).ipa")
         defer {
             isDownloading = false
             downloadProgress = nil
@@ -161,7 +161,7 @@ private final class SteamVaultUpdateModel: ObservableObject {
             }
 
             let destination = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("SteamVault-\\(latest.version).ipa")
+                .appendingPathComponent("SteamVault-\(latest.version).ipa")
             try? FileManager.default.removeItem(at: destination)
             try FileManager.default.moveItem(at: temporaryURL, to: destination)
             downloadedIPA = destination
@@ -251,7 +251,7 @@ struct SteamVaultUpdatesScreen: View {
                                 if model.isDownloading {
                                     if let progress = model.downloadProgress {
                                         ProgressView(value: progress).frame(width: 72)
-                                        Text("\\(Int(progress * 100))%").font(.caption.monospacedDigit())
+                                        Text("\(Int(progress * 100))%").font(.caption.monospacedDigit())
                                     } else {
                                         ProgressView()
                                     }
