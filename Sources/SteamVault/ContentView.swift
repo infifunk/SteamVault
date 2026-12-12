@@ -379,7 +379,7 @@ struct ContentView: View {
                 WelcomeShelf(isConnected: library.accountName != nil)
             } else {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 14) {
-                    ForEach(apps, id: \\.appID) { app in
+                    ForEach(apps, id: \.appID) { app in
                         NavigationLink { GameScreen(app: app, library: library) } label: {
                             GameTile(app: app)
                                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 17))
