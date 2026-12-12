@@ -1224,11 +1224,14 @@ private struct SettingsScreen: View {
     @Binding var visualTheme: String
     @Binding var navigationStyle: String
     @AppStorage("steamvault.debug.overlay.enabled") private var debugOverlayEnabled = false
+    @AppStorage("steamvault.debug.silentAudio.enabled") private var silentAudioEnabled = false
     private func softReset() {
         SteamSignIn.signOut()
         library.resetInMemoryState()
         SteamLog.setEnabled(false)
         debugOverlayEnabled = false
+        silentAudioEnabled = false
+        DownloadBackgroundService.shared.setSilentAudioEnabled(false)
         theme = VaultTheme.system.rawValue
         visualTheme = VaultVisualTheme.steam.rawValue
         navigationStyle = "Tabs"
@@ -1297,6 +1300,15 @@ private struct SettingsScreen: View {
                     .font(.footnote).foregroundStyle(.secondary)
                 Toggle("Enable Diagnostics Log", isOn: Binding(get: { SteamLog.isEnabled }, set: { SteamLog.setEnabled($0) }))
                 Text("Off by default. Records Steam login, network, download and verification events locally. Credentials and tokens are never logged.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Toggle("Use Silent Audio During Downloads", isOn: Binding(
+                    get: { silentAudioEnabled },
+                    set: {
+                        silentAudioEnabled = $0
+                        DownloadBackgroundService.shared.setSilentAudioEnabled($0)
+                    }
+                ))
+                Text("Optional compatibility mode that may help an active download continue when SteamVault is backgrounded. It is off by default, runs only during a download, and iOS can still interrupt it.")
                     .font(.footnote).foregroundStyle(.secondary)
                 Button(role: .destructive) { softReset() } label: {
                     Label("Soft App Reset", systemImage: "arrow.counterclockwise")
