@@ -244,6 +244,36 @@ struct SteamVaultUpdatesScreen: View {
                     }
                     Markdown(release.localizedDescription)
                         .markdownTheme(.gitHub)
+                        .markdownBlockStyle(\.heading1) { configuration in
+                            configuration.label
+                                .fixedSize(horizontal: false, vertical: true)
+                                .markdownTextStyle {
+                                    FontSize(.em(1.65))
+                                }
+                        }
+                        .markdownBlockStyle(\.heading2) { configuration in
+                            configuration.label
+                                .fixedSize(horizontal: false, vertical: true)
+                                .markdownTextStyle {
+                                    FontSize(.em(1.3))
+                                }
+                        }
+                        .markdownBlockStyle(\.heading3) { configuration in
+                            configuration.label
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .markdownBlockStyle(\.heading4) { configuration in
+                            configuration.label
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .markdownBlockStyle(\.heading5) { configuration in
+                            configuration.label
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .markdownBlockStyle(\.heading6) { configuration in
+                            configuration.label
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         .tint(.accentColor)
                         .textSelection(.enabled)
                     if model.hasUpdate {
