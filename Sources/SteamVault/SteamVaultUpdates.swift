@@ -49,6 +49,19 @@ private final class SteamVaultUpdateModel: ObservableObject {
     private let currentBuild = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
 
     init() {
+        // A downloaded update is only a temporary install handoff. Clear leftovers
+        // from a previous app session when SteamVault is launched again.
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        if let files = try? FileManager.default.contentsOfDirectory(
+            at: documents,
+            includingPropertiesForKeys: nil
+        ) {
+            for file in files where file.lastPathComponent.hasPrefix("SteamVault-")
+                && file.pathExtension.lowercased() == "ipa" {
+                try? FileManager.default.removeItem(at: file)
+            }
+        }
+
         if let cached = UserDefaults.standard.string(forKey: "steamvault.update.cachedRelease"),
            let data = cached.data(using: .utf8),
            let release = try? JSONDecoder().decode(SteamVaultSourceVersion.self, from: data) {
@@ -293,7 +306,7 @@ struct SteamVaultUpdatesScreen: View {
                         .textSelection(.enabled)
                 }
             }
-            if model.hasUpdate {
+            if model.hasUpdate && model.downloadedIPA == nil {
                 Section {
                     Button {
                         Task { await model.downloadUpdate() }
