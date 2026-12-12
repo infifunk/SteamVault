@@ -184,7 +184,7 @@ struct ContentView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("SteamVault update available")
                                     .font(.subheadline.weight(.semibold))
-                                Text("Version \\(cached.version) · Tap to view release notes")
+                                Text("Version \(cached.version) · Tap to view release notes")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
