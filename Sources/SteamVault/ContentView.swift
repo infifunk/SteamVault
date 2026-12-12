@@ -48,6 +48,8 @@ struct ContentView: View {
     @State private var isNavigationTrayOpen = false
     @State private var debugOverlayPosition = CGPoint(x: 112, y: 112)
     @State private var debugOverlayGrabOffset: CGPoint?
+    @AppStorage("steamvault.update.cachedRelease") private var cachedUpdateJSON = ""
+    @AppStorage("steamvault.update.dismissedRelease") private var dismissedUpdateID = ""
 
     @AppStorage("steamvault.debug.overlay.enabled") private var debugOverlayEnabled = false
 
@@ -191,6 +193,28 @@ struct ContentView: View {
                         )
                         .zIndex(10)
                 }
+            }
+        }
+        .overlay(alignment: .top) {
+            if onboardingCompleted, let cached = cachedUpdateBanner {
+                HStack(spacing: 10) {
+                    Image(systemName: "arrow.up.circle.fill").foregroundStyle(.white)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("SteamVault update available").font(.subheadline.weight(.semibold))
+                        Text("Version \(cached.version) is ready to view in Settings → Updates.")
+                            .font(.caption).opacity(0.9)
+                    }
+                    Spacer(minLength: 4)
+                    Button { dismissedUpdateID = cached.id } label: {
+                        Image(systemName: "xmark").font(.caption.weight(.bold)).padding(8)
+                    }.accessibilityLabel("Dismiss update notice")
+                }
+                .foregroundStyle(.white)
+                .padding(12)
+                .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 14))
+                .padding(.horizontal, 12)
+                .padding(.top, 6)
+                .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
         .tint(accentColor)
@@ -1268,7 +1292,11 @@ private struct SettingsScreen: View {
                 }
             }
             Section {
-                LabeledContent("Version", value: steamVaultDisplayVersion)
+                NavigationLink {
+                    SteamVaultUpdatesScreen()
+                } label: {
+                    LabeledContent("Version", value: steamVaultDisplayVersion)
+                }
                 Text("SteamVault is independent and is not affiliated with Valve.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
