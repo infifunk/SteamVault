@@ -39,12 +39,13 @@ enum SteamLANSetting {
     static let hostKey = "madeira.steam.lanPeerHost"
     static let clientIDKey = "madeira.steam.lanClientID"
 
-    /// Off until turned on; on for an install that already had a PC address
-    /// (decided once, so clearing the address later does not turn it off).
+    /// Optional feature, disabled by default. A saved PC address alone must
+    /// never silently switch downloads away from Steam's normal content servers.
+    /// The protocol implementation remains available for a future explicit opt-in.
     static var enabled: Bool {
         get {
             if UserDefaults.standard.object(forKey: enabledKey) == nil {
-                UserDefaults.standard.set(!host.isEmpty, forKey: enabledKey)
+                UserDefaults.standard.set(false, forKey: enabledKey)
             }
             return UserDefaults.standard.bool(forKey: enabledKey)
         }
