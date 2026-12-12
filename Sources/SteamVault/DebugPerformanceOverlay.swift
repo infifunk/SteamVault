@@ -2,9 +2,9 @@ import SwiftUI
 import Darwin
 import MachO
 
-/// Lightweight, opt-in diagnostics overlay. CPU is measured for the SteamVault process;
-/// iOS does not expose a general-purpose system GPU-utilization percentage.
+/// Lightweight diagnostics for SteamVault's own CPU and memory use plus iOS thermal state.
 struct DebugPerformanceOverlay: View {
+    let accentColor: Color
     @State private var memoryBytes: UInt64 = 0
     @State private var cpuPercent: Double?
     @State private var thermalState = ProcessInfo.processInfo.thermalState
@@ -14,13 +14,12 @@ struct DebugPerformanceOverlay: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
-                Circle().fill(Color.green).frame(width: 7, height: 7)
-                Text("STEAMVAULT DEBUG").font(.system(size: 9, weight: .bold, design: .rounded)).tracking(1.1)
+                Circle().fill(accentColor).frame(width: 7, height: 7)
+                Text("STEAMVAULT DEBUG").font(.system(size: 9, weight: .bold, design: .rounded)).tracking(1.1).foregroundStyle(accentColor)
             }
-            metric("MEMORY", value: ByteCountFormatter.string(fromByteCount: Int64(memoryBytes), countStyle: .memory))
-            metric("APP CPU", value: cpuPercent.map { String(format: "%.1f%%", $0) } ?? "Sampling…")
-            metric("GPU", value: "Not instrumented")
-            metric("THERMAL", value: thermalLabel)
+            metric("MEMORY", value: ByteCountFormatter.string(fromByteCount: Int64(memoryBytes), countStyle: .memory), valueColor: accentColor)
+            metric("APP CPU", value: cpuPercent.map { String(format: "%.1f%%", $0) } ?? "Sampling…", valueColor: accentColor)
+            metric("HEAT", value: thermalLabel, valueColor: thermalColor)
         }
         .padding(.horizontal, 11)
         .padding(.vertical, 10)
@@ -48,11 +47,21 @@ struct DebugPerformanceOverlay: View {
         }
     }
 
-    private func metric(_ name: String, value: String) -> some View {
+    private var thermalColor: Color {
+        switch thermalState {
+        case .nominal: return .green
+        case .fair: return .yellow
+        case .serious: return .orange
+        case .critical: return .red
+        @unknown default: return .secondary
+        }
+    }
+
+    private func metric(_ name: String, value: String, valueColor: Color) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(name).font(.system(size: 9, weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
             Spacer(minLength: 8)
-            Text(value).font(.system(size: 10, weight: .semibold, design: .monospaced)).monospacedDigit()
+            Text(value).font(.system(size: 10, weight: .semibold, design: .monospaced)).monospacedDigit().foregroundStyle(valueColor)
         }
     }
 
