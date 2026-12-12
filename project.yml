@@ -1,4 +1,8 @@
 name: SteamVault
+packages:
+  swift-markdown-ui:
+    url: https://github.com/gonzalezreal/swift-markdown-ui
+    from: 2.4.1
 options:
   bundleIdPrefix: com.github.infifunk
   deploymentTarget:
@@ -20,6 +24,9 @@ targets:
   SteamVault:
     type: application
     platform: iOS
+    dependencies:
+      - package: swift-markdown-ui
+        product: MarkdownUI
     sources:
       - path: Sources/SteamVault
     info:
