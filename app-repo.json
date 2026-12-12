@@ -1,0 +1,37 @@
+{
+  "name": "SteamVault",
+  "identifier": "com.github.infifunk.steamvault.source",
+  "subtitle": "Official SteamVault releases",
+  "description": "The official SteamVault app source. Releases are published from the infifunk/SteamVault GitHub repository.",
+  "iconURL": "https://raw.githubusercontent.com/infifunk/SteamVault/main/Sources/SteamVault/Assets.xcassets/AppIcon.appiconset/AppIcon.PNG",
+  "website": "https://github.com/infifunk/SteamVault",
+  "tintColor": "#66C0F4",
+  "apps": [
+    {
+      "name": "SteamVault",
+      "bundleIdentifier": "com.github.infifunk.steamvault",
+      "developerName": "infifunk",
+      "subtitle": "Steam library and game-file manager",
+      "localizedDescription": "Download and manage game files from your own Steam library, validate archives, and manage local storage. SteamVault does not emulate or run PC games.",
+      "iconURL": "https://raw.githubusercontent.com/infifunk/SteamVault/main/Sources/SteamVault/Assets.xcassets/AppIcon.appiconset/AppIcon.PNG",
+      "tintColor": "#66C0F4",
+      "category": "utilities",
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      },
+      "versions": [
+        {
+          "version": "0.2.14",
+          "buildVersion": "2",
+          "date": "2026-12-12T05:59:21Z",
+          "localizedDescription": "Debug overlay with CPU and memory metrics; thermal states Nominal, Warm, and Hot; polished settings; iPad responsiveness fixes.",
+          "downloadURL": "https://github.com/infifunk/SteamVault/releases/download/v0.2.14/SteamVault-0.2.14.ipa",
+          "size": 2446614,
+          "minOSVersion": "17.0",
+          "sha256": "36ed33d18b7fbc25405a0fb2b721445d7d3cb34250511e4ac1d58480cbe96307"
+        }
+      ]
+    }
+  ]
+}
