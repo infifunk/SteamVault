@@ -222,6 +222,14 @@ struct ContentView: View {
         }
     }
 
+    private var cachedUpdateBanner: CachedSteamVaultUpdate? {
+        guard !cachedUpdateJSON.isEmpty,
+              let data = cachedUpdateJSON.data(using: .utf8),
+              let update = try? JSONDecoder().decode(CachedSteamVaultUpdate.self, from: data),
+              dismissedUpdateID != update.id else { return nil }
+        return update
+    }
+
     private func trayButton(_ title: String, icon: String, tab destination: VaultTab) -> some View {
         Button {
             tab = destination
