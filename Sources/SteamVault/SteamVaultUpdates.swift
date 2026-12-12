@@ -220,9 +220,7 @@ struct SteamVaultUpdatesScreen: View {
         .navigationTitle("Updates")
         .navigationBarTitleDisplayMode(.inline)
         .task {
-            if model.latest == nil {
-                await model.checkForUpdates()
-            }
+            await model.checkForUpdates()
         }
     }
 }
