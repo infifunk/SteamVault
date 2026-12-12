@@ -291,25 +291,27 @@ struct SteamVaultUpdatesScreen: View {
                         }
                         .tint(.accentColor)
                         .textSelection(.enabled)
-                    if model.hasUpdate {
-                        Button {
-                            Task { await model.downloadUpdate() }
-                        } label: {
-                            HStack {
-                                Label("Update", systemImage: "arrow.down.circle.fill")
-                                Spacer()
-                                if model.isDownloading {
-                                    if let progress = model.downloadProgress {
-                                        ProgressView(value: progress).frame(width: 72)
-                                        Text("\(Int(progress * 100))%").font(.caption.monospacedDigit())
-                                    } else {
-                                        ProgressView()
-                                    }
+                }
+            }
+            if model.hasUpdate {
+                Section {
+                    Button {
+                        Task { await model.downloadUpdate() }
+                    } label: {
+                        HStack {
+                            Label("Update", systemImage: "arrow.down.circle.fill")
+                            Spacer()
+                            if model.isDownloading {
+                                if let progress = model.downloadProgress {
+                                    ProgressView(value: progress).frame(width: 72)
+                                    Text("\(Int(progress * 100))%").font(.caption.monospacedDigit())
+                                } else {
+                                    ProgressView()
                                 }
                             }
                         }
-                        .disabled(model.isDownloading)
                     }
+                    .disabled(model.isDownloading)
                 }
             }
             if let release = model.latest, let ipa = model.downloadedIPA, model.hasUpdate {
@@ -331,12 +333,20 @@ struct SteamVaultUpdatesScreen: View {
                         }
                     }
                     if model.liveContainerAvailable {
-                        ShareLink(item: ipa) {
-                            Label("Install with LiveContainer", systemImage: "square.and.arrow.up")
+                        Button {
+                            var components = URLComponents()
+                            components.scheme = "livecontainer"
+                            components.host = "install"
+                            components.queryItems = [URLQueryItem(name: "url", value: release.downloadURL.absoluteString)]
+                            guard let handoff = components.url else { return }
+                            UIApplication.shared.open(handoff) { opened in
+                                model.handoffMessage = opened
+                                    ? "LiveContainer was opened with the SteamVault update."
+                                    : "LiveContainer could not be opened. Try another install method."
+                            }
+                        } label: {
+                            Label("Install with LiveContainer", systemImage: "arrow.up.forward.app")
                         }
-                    }
-                    ShareLink(item: ipa) {
-                        Label("Send to FlareStore", systemImage: "square.and.arrow.up")
                     }
                     ShareLink(item: ipa) {
                         Label("Save / Share IPA", systemImage: "folder")
@@ -344,7 +354,7 @@ struct SteamVaultUpdatesScreen: View {
                     if let message = model.handoffMessage {
                         Text(message).font(.footnote).foregroundStyle(.secondary)
                     }
-                    Text("The IPA is downloaded and verified before these options appear. LiveContainer opens its share extension; select its Install action. Send to FlareStore opens the iOS share sheet: choose FlareStore if it is offered. If it is not listed, save the IPA to Files, then import it in FlareStore using its + Import option and sign/install it there. Save / Share IPA is the general Files export option.")
+                    Text("The IPA is downloaded and verified before these options appear. Direct installation opens the selected installer with the published IPA URL. Save / Share IPA exports the verified local copy.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
