@@ -276,7 +276,7 @@ struct ContentView: View {
                 }
                 .foregroundStyle(.white)
                 .padding(12)
-                .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 14))
+                .background(accentColor, in: RoundedRectangle(cornerRadius: 14))
                 .padding(.horizontal, 12)
                 .padding(.top, 6)
                 .transition(.move(edge: .top).combined(with: .opacity))
@@ -608,7 +608,7 @@ private struct SteamVaultOnboardingView: View {
 }
 
 
-private struct SteamVaultBackdrop: View {
+struct SteamVaultBackdrop: View {
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage("steamvault.visualTheme") private var visualTheme = VaultVisualTheme.steam.rawValue
 
