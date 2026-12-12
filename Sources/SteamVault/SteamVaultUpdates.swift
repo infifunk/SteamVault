@@ -202,7 +202,7 @@ struct SteamVaultUpdatesScreen: View {
     private static func renderMarkdown(_ markdown: String) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(
             interpretedSyntax: .full,
-            failurePolicy: .returnPartially
+            failurePolicy: .returnPartiallyParsedIfPossible,
             languageCode: nil
         )
         return (try? AttributedString(markdown: markdown, options: options)) ?? AttributedString(markdown)
