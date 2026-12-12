@@ -46,6 +46,8 @@ struct ContentView: View {
     @State private var showCrashNotice = SVCrashLog.hasCrashLog
     @State private var showCrashExport = false
     @State private var isNavigationTrayOpen = false
+    @State private var debugOverlayPosition = CGPoint(x: 112, y: 112)
+    @State private var debugOverlayDragOrigin: CGPoint?
 
     @AppStorage("steamvault.debug.overlay.enabled") private var debugOverlayEnabled = false
 
@@ -150,13 +152,31 @@ struct ContentView: View {
                 }
             }
         }
-        .overlay(alignment: .topLeading) {
+        .overlay {
             if onboardingCompleted && debugOverlayEnabled {
-                DebugPerformanceOverlay(accentColor: accentColor)
-                    .padding(.top, navigationStyle == "Menu" ? (isNavigationTrayOpen ? 300 : 58) : 58)
-                    .padding(.leading, 12)
-                    .zIndex(10)
-                    .animation(.spring(response: 0.32, dampingFraction: 0.86), value: isNavigationTrayOpen)
+                GeometryReader { geometry in
+                    DebugPerformanceOverlay(accentColor: accentColor)
+                        .frame(width: 196, height: 92)
+                        .position(debugOverlayPosition)
+                        .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                        .gesture(
+                            DragGesture(minimumDistance: 2)
+                                .onChanged { value in
+                                    if debugOverlayDragOrigin == nil { debugOverlayDragOrigin = debugOverlayPosition }
+                                    let origin = debugOverlayDragOrigin ?? debugOverlayPosition
+                                    let halfWidth: CGFloat = 98
+                                    let halfHeight: CGFloat = 46
+                                    let maxX = max(halfWidth, geometry.size.width - halfWidth)
+                                    let maxY = max(halfHeight, geometry.size.height - halfHeight)
+                                    debugOverlayPosition = CGPoint(
+                                        x: min(max(origin.x + value.translation.width, halfWidth), maxX),
+                                        y: min(max(origin.y + value.translation.height, halfHeight), maxY)
+                                    )
+                                }
+                                .onEnded { _ in debugOverlayDragOrigin = nil }
+                        )
+                        .zIndex(10)
+                }
             }
         }
         .tint(accentColor)
