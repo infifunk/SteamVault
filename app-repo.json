@@ -25,7 +25,7 @@
           "version": "0.2.16",
           "buildVersion": "3",
           "date": "2026-12-12T16:22:31Z",
-          "localizedDescription": "# SteamVault v0.2.16 Update\r\n\r\n## Fixes And Improvements\r\n\r\n* Adopted GitHub markdown for update release notes in updates page.\r\n\r\n* Update now checks whether the release is higher than the IPA being used. If it is, a notification will appear asking you to update.\r\n- Update Path: Settings>Tap Version Number>Update\r\n\r\n*Markdown truncation fixed. Heading styles no longer go off the page in Update page.\r\n\r\n### **SteamVault is dedicated in improving the app and fixing bugs as they come up. If you have any problems please create an issue in GitHub.**\r\n\r\n**Full Changelog**: https://github.com/infifunk/SteamVault/compare/v0.2.15...v0.2.16",
+          "localizedDescription": "# SteamVault v0.2.16 Update\r\n\r\n## Fixes And Improvements\r\n\r\n* Adopted GitHub markdown for update release notes in updates page.\r\n\r\n* Update now checks whether the release is higher than the IPA being used. If it is, a notification will appear asking you to update.\r\n- Update Path: Settings>Tap Version Number>Update\r\n\r\n* Markdown truncation fixed. Heading styles no longer go off the page in Update page.\r\n\r\n### **SteamVault is dedicated in improving the app and fixing bugs as they come up. If you have any problems please create an issue in GitHub.**\r\n\r\n**Full Changelog**: https://github.com/infifunk/SteamVault/compare/v0.2.15...v0.2.16",
           "downloadURL": "https://github.com/infifunk/SteamVault/releases/download/v0.2.16/SteamVault-0.2.16.ipa",
           "size": 2846665,
           "minOSVersion": "17.0",
