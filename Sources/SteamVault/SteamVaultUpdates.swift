@@ -1,6 +1,7 @@
 import SwiftUI
 import CryptoKit
 import UIKit
+import MarkdownUI
 
 private let steamVaultSourceURL = URL(string: "https://raw.githubusercontent.com/infifunk/SteamVault/main/app-repo.json")!
 
@@ -195,95 +196,6 @@ private final class SteamVaultUpdateModel: ObservableObject {
 }
 
 
-private struct SteamVaultReleaseMarkdown: View {
-    let markdown: String
-
-    private enum Block: Identifiable {
-        case heading(Int, String), paragraph(String), bullet(String), numbered(String, String)
-        var id: String {
-            switch self {
-            case .heading(let n, let s): return "h\\(n)-\\(s)"
-            case .paragraph(let s): return "p-\\(s)"
-            case .bullet(let s): return "b-\\(s)"
-            case .numbered(let n, let s): return "n-\\(n)-\\(s)"
-            }
-        }
-    }
-
-    private var blocks: [Block] {
-        var output: [Block] = []
-        var paragraph: [String] = []
-        func flush() {
-            let text = paragraph.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
-            if !text.isEmpty { output.append(.paragraph(text)) }
-            paragraph.removeAll()
-        }
-        for raw in markdown.replacingOccurrences(of: "\\r\\n", with: "\\n").components(separatedBy: "\\n") {
-            let line = raw.trimmingCharacters(in: .whitespaces)
-            if line.isEmpty { flush(); continue }
-            if line.hasPrefix("#") {
-                flush()
-                let level = min(line.prefix(while: { $0 == "#" }).count, 6)
-                output.append(.heading(level, String(line.dropFirst(level)).trimmingCharacters(in: .whitespaces)))
-            } else if line.hasPrefix("- ") || line.hasPrefix("* ") || line.hasPrefix("+ ") {
-                flush()
-                output.append(.bullet(String(line.dropFirst(2))))
-            } else if let range = line.range(of: #"^[0-9]+\\.\\s+"#, options: .regularExpression) {
-                flush()
-                output.append(.numbered(String(line[range]).trimmingCharacters(in: .whitespaces), String(line[range.upperBound...])))
-            } else if line.allSatisfy({ $0 == "-" || $0 == "*" || $0 == "_" }) && line.count >= 3 {
-                flush()
-            } else {
-                paragraph.append(line)
-            }
-        }
-        flush()
-        return output
-    }
-
-    private func inlineText(_ value: String) -> Text {
-        let pattern = #"https?://[^\\s<>]+"#
-        let source = value as NSString
-        let matches = (try? NSRegularExpression(pattern: pattern))?.matches(in: value, range: NSRange(location: 0, length: source.length)) ?? []
-        var linked = value
-        for match in matches.reversed() {
-            let raw = source.substring(with: match.range)
-            let url = raw.trimmingCharacters(in: CharacterSet(charactersIn: ".,;:!?)"))
-            let before = match.range.location > 0 ? source.substring(with: NSRange(location: match.range.location - 1, length: 1)) : ""
-            guard before != "(", !url.isEmpty,
-                  let range = Range(NSRange(location: match.range.location, length: (url as NSString).length), in: linked) else { continue }
-            linked.replaceSubrange(range, with: "[\\(url)](\\(url))")
-        }
-        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnly, failurePolicy: .returnPartiallyParsedIfPossible, languageCode: nil)
-        return Text((try? AttributedString(markdown: linked, options: options)) ?? AttributedString(value))
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ForEach(blocks) { block in
-                switch block {
-                case .heading(let level, let value):
-                    inlineText(value).font(level == 1 ? .title2.weight(.bold) : level == 2 ? .headline : .subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-                case .paragraph(let value):
-                    inlineText(value).font(.footnote).fixedSize(horizontal: false, vertical: true)
-                case .bullet(let value):
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("•")
-                        inlineText(value).font(.footnote).fixedSize(horizontal: false, vertical: true)
-                    }
-                case .numbered(let number, let value):
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(number)
-                        inlineText(value).font(.footnote).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            }
-        }
-        .tint(.accentColor)
-        .textSelection(.enabled)
-    }
-}
-
 @MainActor
 struct SteamVaultUpdatesScreen: View {
     @StateObject private var model = SteamVaultUpdateModel()
@@ -330,7 +242,10 @@ struct SteamVaultUpdatesScreen: View {
                     if let minimum = release.minOSVersion {
                         LabeledContent("Minimum iOS", value: minimum)
                     }
-                    SteamVaultReleaseMarkdown(markdown: release.localizedDescription)
+                    Markdown(release.localizedDescription)
+                        .markdownTheme(.gitHub)
+                        .tint(.accentColor)
+                        .textSelection(.enabled)
                     if model.hasUpdate {
                         Button {
                             Task { await model.downloadUpdate() }
