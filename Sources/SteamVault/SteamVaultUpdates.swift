@@ -7,11 +7,11 @@ private struct SteamVaultSource: Decodable {
     let apps: [SourceApp]
     struct SourceApp: Decodable {
         let bundleIdentifier: String
-        let versions: [SourceVersion]
+        let versions: [SteamVaultSourceVersion]
     }
 }
 
-private struct SourceVersion: Codable, Identifiable {
+struct SteamVaultSourceVersion: Codable, Identifiable {
     var id: String { "\(version)-\(buildVersion)" }
     let version: String
     let buildVersion: String
@@ -25,7 +25,7 @@ private struct SourceVersion: Codable, Identifiable {
 
 @MainActor
 private final class SteamVaultUpdateModel: ObservableObject {
-    @Published var latest: SourceVersion?
+    @Published var latest: SteamVaultSourceVersion?
     @Published var isChecking = false
     @Published var checkedAt: Date?
     @Published var status: String?
