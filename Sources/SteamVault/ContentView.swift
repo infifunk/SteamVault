@@ -3,7 +3,7 @@ import UIKit
 import UniformTypeIdentifiers
 
 // Version Identifier
-private let steamVaultDisplayVersion = "0.2.13"
+private let steamVaultDisplayVersion = "0.2.14"
 
 private enum VaultTab: Hashable { case library, downloads, zipValidator, storage, settings }
 private enum VaultTheme: String, CaseIterable, Identifiable {
@@ -1183,7 +1183,7 @@ private struct SettingsScreen: View {
 
     var body: some View {
         List {
-            Section("Navigation") {
+            Section("Appearance & Themes") {
                 Picker("Navigation Style", selection: $navigationStyle) {
                     Text("Tab Bar (old)").tag("Tabs")
                     Text("Page Style (New UI)").tag("Menu")
@@ -1191,16 +1191,14 @@ private struct SettingsScreen: View {
                 .pickerStyle(.menu)
                 Text("Choose the familiar bottom tab bar or a compact three-line menu in the top-left corner to switch between pages.")
                     .font(.footnote).foregroundStyle(.secondary)
-            }
-            Section("Appearance") {
+
                 Picker("Appearance", selection: $theme) {
                     ForEach(VaultTheme.allCases) { option in Text(option.rawValue).tag(option.rawValue) }
                 }
                 .pickerStyle(.segmented)
                 Text("Choose Light, Dark, or follow your iPhone's system appearance.")
                     .font(.footnote).foregroundStyle(.secondary)
-            }
-            Section("Theme") {
+
                 Picker("Visual Theme", selection: $visualTheme) {
                     ForEach(VaultVisualTheme.allCases) { option in Text(option.rawValue).tag(option.rawValue) }
                 }
