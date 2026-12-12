@@ -3,7 +3,7 @@ import UIKit
 import UniformTypeIdentifiers
 
 // Version Identifier
-private let steamVaultDisplayVersion = "0.2.15"
+private let steamVaultDisplayVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Unknown"
 
 private enum VaultTab: Hashable { case library, downloads, zipValidator, storage, settings }
 private enum VaultTheme: String, CaseIterable, Identifiable {
