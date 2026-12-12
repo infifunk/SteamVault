@@ -49,6 +49,7 @@ struct ContentView: View {
     @State private var debugOverlayPosition = CGPoint(x: 112, y: 112)
     @State private var debugOverlayGrabOffset: CGPoint?
 
+    @State private var showingAccountSignIn = false
     @AppStorage("steamvault.debug.overlay.enabled") private var debugOverlayEnabled = false
 
     private var scheme: ColorScheme? { VaultTheme(rawValue: theme)?.scheme }
@@ -1207,8 +1208,36 @@ private struct SettingsScreen: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
             Section("Account") {
-                NavigationLink { AccountScreen(library: library) } label: {
-                    LabeledContent("Steam Account", value: library.accountName ?? "Not connected")
+                HStack(spacing: 14) {
+                    SteamProfileAvatar(size: 52)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(library.accountName ?? SteamSignIn.accountName ?? "Not connected")
+                            .font(.headline)
+                        Text(library.accountName == nil && SteamSignIn.accountName == nil ? "Connect your Steam account" : "Steam account connected")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 6)
+
+                if library.accountName == nil && SteamSignIn.accountName == nil {
+                    Button {
+                        showingAccountSignIn = true
+                    } label: {
+                        Label("Sign in to Steam", systemImage: "person.crop.circle.badge.checkmark")
+                    }
+                } else {
+                    Button(role: .destructive) {
+                        SteamSignIn.signOut()
+                        library.resetInMemoryState()
+                        Task { await library.refresh() }
+                    } label: {
+                        Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
+                    }
+                }
+                if library.isLoading { ProgressView("Connecting to Steam…") }
+                if let error = library.errorMessage {
+                    Text(error).font(.footnote).foregroundStyle(.red)
                 }
             }
             Section("Debug") {
@@ -1241,6 +1270,7 @@ private struct SettingsScreen: View {
         }
         .scrollContentBackground(.hidden)
         .background(SteamVaultBackdrop())
+        .sheet(isPresented: $showingAccountSignIn) { SteamSignInSheet() }
     }
 }
 
