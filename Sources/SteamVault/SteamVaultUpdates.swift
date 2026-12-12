@@ -198,6 +198,16 @@ private final class SteamVaultUpdateModel: ObservableObject {
 struct SteamVaultUpdatesScreen: View {
     @StateObject private var model = SteamVaultUpdateModel()
 
+
+    private static func renderMarkdown(_ markdown: String) -> AttributedString {
+        let options = AttributedString.MarkdownParsingOptions(
+            interpretedSyntax: .full,
+            failurePolicy: .returnPartially
+            languageCode: nil
+        )
+        return (try? AttributedString(markdown: markdown, options: options)) ?? AttributedString(markdown)
+    }
+
     var body: some View {
         List {
             Section {
@@ -239,8 +249,9 @@ struct SteamVaultUpdatesScreen: View {
                     if let minimum = release.minOSVersion {
                         LabeledContent("Minimum iOS", value: minimum)
                     }
-                    Text(release.localizedDescription)
-                        .font(.footnote).textSelection(.enabled)
+                    Text(Self.renderMarkdown(release.localizedDescription))
+                        .font(.footnote)
+                        .textSelection(.enabled)
                     if model.hasUpdate {
                         Button {
                             Task { await model.downloadUpdate() }
