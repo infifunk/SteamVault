@@ -33,11 +33,16 @@ jobs:
             echo "::error::Release ${RELEASE_TAG} has no IPA asset."
             exit 1
           fi
-          ASSET_NAME="$(jq -r '.name' <<< "$ASSET")"
           DOWNLOAD_URL="$(jq -r '.browser_download_url' <<< "$ASSET")"
           SIZE="$(jq -r '.size' <<< "$ASSET")"
           SHA256="$(jq -r '.digest // "" | sub("^sha256:"; "")' <<< "$ASSET")"
           curl -fsSL "$DOWNLOAD_URL" -o "$RUNNER_TEMP/SteamVault-update.ipa"
+          ACTUAL_SHA256="$(shasum -a 256 "$RUNNER_TEMP/SteamVault-update.ipa" | awk '{print $1}')"
+          if [[ -n "$SHA256" && "$SHA256" != "$ACTUAL_SHA256" ]]; then
+            echo "::error::GitHub release asset digest did not match the downloaded IPA."
+            exit 1
+          fi
+          SHA256="$ACTUAL_SHA256"
           unzip -p "$RUNNER_TEMP/SteamVault-update.ipa" Payload/SteamVault.app/Info.plist > "$RUNNER_TEMP/SteamVault-Info.plist"
           BUILD_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$RUNNER_TEMP/SteamVault-Info.plist")"
           jq -n \
