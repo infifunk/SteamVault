@@ -157,9 +157,10 @@ struct ContentView: View {
                 GeometryReader { geometry in
                     DebugPerformanceOverlay(accentColor: accentColor)
                         .frame(width: 196, height: 92)
+                        .position(debugOverlayPosition)
+                        .allowsHitTesting(false)
                         .overlay(alignment: .topTrailing) {
-                            // Only this small grip captures drag gestures. The metrics panel
-                            // remains hit-test transparent so the app underneath stays usable.
+                            // The grip alone is interactive; tapping the metrics never blocks the app.
                             Color.clear
                                 .frame(width: 44, height: 28)
                                 .overlay(alignment: .topTrailing) {
@@ -169,30 +170,6 @@ struct ContentView: View {
                                         .padding(.top, 9)
                                         .padding(.trailing, 9)
                                 }
-                                .contentShape(Rectangle())
-                                .gesture(
-                                    DragGesture(minimumDistance: 2)
-                                        .onChanged { value in
-                                            if debugOverlayDragOrigin == nil { debugOverlayDragOrigin = debugOverlayPosition }
-                                            let origin = debugOverlayDragOrigin ?? debugOverlayPosition
-                                            let halfWidth: CGFloat = 98
-                                            let halfHeight: CGFloat = 46
-                                            let maxX = max(halfWidth, geometry.size.width - halfWidth)
-                                            let maxY = max(halfHeight, geometry.size.height - halfHeight)
-                                            debugOverlayPosition = CGPoint(
-                                                x: min(max(origin.x + value.translation.width, halfWidth), maxX),
-                                                y: min(max(origin.y + value.translation.height, halfHeight), maxY)
-                                            )
-                                        }
-                                        .onEnded { _ in debugOverlayDragOrigin = nil }
-                                )
-                        }
-                        .position(debugOverlayPosition)
-                        .allowsHitTesting(false)
-                        .overlay(alignment: .topTrailing) {
-                            // Re-enable hit testing only for the dedicated drag grip.
-                            Color.clear
-                                .frame(width: 44, height: 28)
                                 .contentShape(Rectangle())
                                 .gesture(
                                     DragGesture(minimumDistance: 2)
