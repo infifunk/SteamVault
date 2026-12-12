@@ -76,7 +76,7 @@ jobs:
           cp -R "$APP_PATH" "$RUNNER_TEMP/ipa/Payload/SteamVault.app"
           cd "$RUNNER_TEMP/ipa"
           /usr/bin/zip -qry "$GITHUB_WORKSPACE/SteamVault-$APP_VERSION.ipa" Payload
-          test -s "$GITHUB_WORKSPACE/SteamVault-0.2.14.ipa"
+          test -s "$GITHUB_WORKSPACE/SteamVault-$APP_VERSION.ipa"
 
       - name: Upload SteamVault IPA
         uses: actions/upload-artifact@v4
