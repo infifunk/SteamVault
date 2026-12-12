@@ -237,7 +237,7 @@ struct ContentView: View {
                 }
                 .accessibilityLabel("Back to library dashboard")
             } else {
-                Image(systemName: "steam")
+                Image(systemName: "gamecontroller.fill")
                     .font(.system(size: 24, weight: .semibold))
                     .foregroundStyle(accentColor)
                     .frame(width: 42, height: 42)
