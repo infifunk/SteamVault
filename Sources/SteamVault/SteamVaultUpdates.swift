@@ -243,6 +243,9 @@ struct SteamVaultUpdatesScreen: View {
                         LabeledContent("Minimum iOS", value: minimum)
                     }
                     Markdown(release.localizedDescription)
+                        .lineLimit(nil)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .markdownTheme(.gitHub)
                         .markdownBlockStyle(\.heading1) { configuration in
                             configuration.label
