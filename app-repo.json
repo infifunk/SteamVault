@@ -22,6 +22,16 @@
       },
       "versions": [
         {
+          "version": "0.2.15",
+          "buildVersion": "3",
+          "date": "2026-12-12T07:39:15Z",
+          "localizedDescription": "# **SteamVault v0.2.15 Update**\n\n## New Features\n\n* Inside settings menu, tapping version number brings you to the update page. It auto detects if there is an update.\n\n## Supported (not affiliated) Sideloading Tools\n\n* SideStore\n* LiveContainer\n* FlareStore\n\n**Full Changelog**: https://github.com/infifunk/SteamVault/compare/v0.2.14...v0.2.15",
+          "downloadURL": "https://github.com/infifunk/SteamVault/releases/download/v0.2.15/SteamVault-0.2.15.ipa",
+          "size": 2488443,
+          "minOSVersion": "17.0",
+          "sha256": "d62f50775273a3e00f0a0345ce8250b120580c46275b75edc1a6c2f3e7b81887"
+        },
+        {
           "version": "0.2.14",
           "buildVersion": "2",
           "date": "2026-12-12T05:59:21Z",
