@@ -1,0 +1,101 @@
+name: Publish App Source
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: steamvault-source-feed
+  cancel-in-progress: false
+
+jobs:
+  update-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Build AltStore-compatible source from GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || github.ref_name }}
+        run: |
+          set -euo pipefail
+          RELEASE_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}")"
+          VERSION="$(jq -r '.tag_name | ltrimstr("v")' <<< "$RELEASE_JSON")"
+          PUBLISHED_AT="$(jq -r '.published_at // .created_at' <<< "$RELEASE_JSON")"
+          NOTES="$(jq -r '.body // ""' <<< "$RELEASE_JSON")"
+          ASSET="$(jq -c '[.assets[] | select(.name | endswith(".ipa"))] | first // empty' <<< "$RELEASE_JSON")"
+          if [[ -z "$ASSET" ]]; then
+            echo "::error::Release ${RELEASE_TAG} has no IPA asset."
+            exit 1
+          fi
+          ASSET_NAME="$(jq -r '.name' <<< "$ASSET")"
+          DOWNLOAD_URL="$(jq -r '.browser_download_url' <<< "$ASSET")"
+          SIZE="$(jq -r '.size' <<< "$ASSET")"
+          SHA256="$(jq -r '.digest // "" | sub("^sha256:"; "")' <<< "$ASSET")"
+          BUILD_VERSION="2"
+          if [[ -f app-repo.json ]]; then
+            BUILD_VERSION="$(jq -r '.apps[0].versions[0].buildVersion // "2"' app-repo.json)"
+          fi
+          jq -n \
+            --arg version "$VERSION" \
+            --arg buildVersion "$BUILD_VERSION" \
+            --arg date "$PUBLISHED_AT" \
+            --arg notes "$NOTES" \
+            --arg downloadURL "$DOWNLOAD_URL" \
+            --argjson size "$SIZE" \
+            --arg sha256 "$SHA256" \
+            --slurpfile previous app-repo.json '
+            {
+              name: "SteamVault",
+              identifier: "com.github.infifunk.steamvault.source",
+              subtitle: "Official SteamVault releases",
+              description: "The official SteamVault app source. Releases are published from the infifunk/SteamVault GitHub repository.",
+              iconURL: "https://raw.githubusercontent.com/infifunk/SteamVault/main/Sources/SteamVault/Assets.xcassets/AppIcon.appiconset/AppIcon.PNG",
+              website: "https://github.com/infifunk/SteamVault",
+              tintColor: "#66C0F4",
+              apps: [{
+                name: "SteamVault",
+                bundleIdentifier: "com.github.infifunk.steamvault",
+                developerName: "infifunk",
+                subtitle: "Steam library and game-file manager",
+                localizedDescription: "Download and manage game files from your own Steam library, validate archives, and manage local storage. SteamVault does not emulate or run PC games.",
+                iconURL: "https://raw.githubusercontent.com/infifunk/SteamVault/main/Sources/SteamVault/Assets.xcassets/AppIcon.appiconset/AppIcon.PNG",
+                tintColor: "#66C0F4",
+                category: "utilities",
+                appPermissions: {entitlements: [], privacy: {}},
+                versions: (
+                  [{
+                    version: $version,
+                    buildVersion: $buildVersion,
+                    date: $date,
+                    localizedDescription: $notes,
+                    downloadURL: $downloadURL,
+                    size: $size,
+                    minOSVersion: "17.0"
+                  } + (if $sha256 != "" then {sha256: $sha256} else {} end)]
+                  + (($previous[0].apps[0].versions // []) | map(select(.version != $version))) 
+                )[:10]
+              }]
+            }' > app-repo.json
+
+      - name: Validate source JSON
+        run: |
+          jq -e '.apps[0].bundleIdentifier == "com.github.infifunk.steamvault" and (.apps[0].versions | length > 0)' app-repo.json
+
+      - name: Commit updated source
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app-repo.json
+          if git diff --cached --quiet; then
+            echo "Source feed already current."
+            exit 0
+          fi
+          git commit -m "Update SteamVault app source for ${{ github.event.release.tag_name || github.ref_name }}"
+          git push
