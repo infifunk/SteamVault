@@ -1140,6 +1140,7 @@ private struct SettingsScreen: View {
         SteamSignIn.signOut()
         library.resetInMemoryState()
         SteamLog.setEnabled(false)
+        debugOverlayEnabled = false
         theme = VaultTheme.system.rawValue
         visualTheme = VaultVisualTheme.steam.rawValue
         navigationStyle = "Tabs"
