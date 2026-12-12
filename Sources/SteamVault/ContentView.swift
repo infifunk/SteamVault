@@ -47,7 +47,7 @@ struct ContentView: View {
     @State private var showCrashExport = false
     @State private var isNavigationTrayOpen = false
     @State private var debugOverlayPosition = CGPoint(x: 112, y: 112)
-    @State private var debugOverlayDragOrigin: CGPoint?
+    @State private var debugOverlayGrabOffset: CGPoint?
 
     @AppStorage("steamvault.debug.overlay.enabled") private var debugOverlayEnabled = false
 
@@ -159,23 +159,32 @@ struct ContentView: View {
                         .frame(width: 196, height: 92)
                         .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
                         .gesture(
-                            DragGesture(minimumDistance: 2)
+                            DragGesture(minimumDistance: 1, coordinateSpace: .global)
                                 .onChanged { value in
-                                    if debugOverlayDragOrigin == nil { debugOverlayDragOrigin = debugOverlayPosition }
-                                    let origin = debugOverlayDragOrigin ?? debugOverlayPosition
+                                    let bounds = geometry.frame(in: .global)
                                     let halfWidth: CGFloat = 98
                                     let halfHeight: CGFloat = 46
-                                    let maxX = max(halfWidth, geometry.size.width - halfWidth)
-                                    let maxY = max(halfHeight, geometry.size.height - halfHeight)
+
+                                    // Preserve the exact point where the finger grabbed the panel.
+                                    if debugOverlayGrabOffset == nil {
+                                        let panelOriginX = bounds.minX + debugOverlayPosition.x - halfWidth
+                                        let panelOriginY = bounds.minY + debugOverlayPosition.y - halfHeight
+                                        debugOverlayGrabOffset = CGPoint(
+                                            x: value.startLocation.x - panelOriginX,
+                                            y: value.startLocation.y - panelOriginY
+                                        )
+                                    }
+
+                                    let grab = debugOverlayGrabOffset ?? .zero
+                                    let maxX = max(halfWidth, bounds.width - halfWidth)
+                                    let maxY = max(halfHeight, bounds.height - halfHeight)
                                     debugOverlayPosition = CGPoint(
-                                        x: min(max(origin.x + value.translation.width, halfWidth), maxX),
-                                        y: min(max(origin.y + value.translation.height, halfHeight), maxY)
+                                        x: min(max(value.location.x - bounds.minX - grab.x + halfWidth, halfWidth), maxX),
+                                        y: min(max(value.location.y - bounds.minY - grab.y + halfHeight, halfHeight), maxY)
                                     )
                                 }
-                                .onEnded { _ in debugOverlayDragOrigin = nil }
+                                .onEnded { _ in debugOverlayGrabOffset = nil }
                         )
-                        // Offset preserves the panel's own hit-test bounds; position() would
-                        // expand its layout frame to the full GeometryReader area.
                         .offset(
                             x: debugOverlayPosition.x - 98,
                             y: debugOverlayPosition.y - 46
