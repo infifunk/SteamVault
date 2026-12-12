@@ -174,39 +174,45 @@ struct ContentView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             if onboardingCompleted, let cached = cachedUpdateRelease,
                isCachedUpdateAvailable(cached), dismissedUpdateID != cached.id {
-                NavigationLink {
-                    SteamVaultUpdatesScreen()
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "arrow.down.app.fill")
-                            .font(.title3)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("SteamVault update available")
-                                .font(.subheadline.weight(.semibold))
-                            Text("Version \\(cached.version) · Tap to view release notes")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                HStack(spacing: 10) {
+                    NavigationLink {
+                        SteamVaultUpdatesScreen()
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "arrow.down.app.fill")
+                                .font(.title3)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("SteamVault update available")
+                                    .font(.subheadline.weight(.semibold))
+                                Text("Version \\(cached.version) · Tap to view release notes")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.tertiary)
                         }
-                        Spacer()
-                        Button {
-                            dismissedUpdateID = cached.id
-                        } label: {
-                            Image(systemName: "xmark")
-                                .font(.caption.weight(.bold))
-                                .padding(8)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Dismiss update notice")
+                        .contentShape(Rectangle())
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(.regularMaterial)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .padding(.horizontal, 12)
-                    .padding(.top, 6)
+                    .buttonStyle(.plain)
+                    Button {
+                        dismissedUpdateID = cached.id
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.caption.weight(.bold))
+                            .padding(8)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Dismiss update notice")
                 }
-                .buttonStyle(.plain)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(.regularMaterial)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .padding(.horizontal, 12)
+                .padding(.top, 6)
             }
         }
         .overlay {
