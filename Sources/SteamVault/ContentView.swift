@@ -45,6 +45,9 @@ struct ContentView: View {
     @FocusState private var isSearchFocused: Bool
     @State private var showCrashNotice = SVCrashLog.hasCrashLog
     @State private var showCrashExport = false
+    @State private var isNavigationTrayOpen = false
+
+    @AppStorage("steamvault.debug.overlay.enabled") private var debugOverlayEnabled = false
 
     private var scheme: ColorScheme? { VaultTheme(rawValue: theme)?.scheme }
     private var accentColor: Color {
@@ -71,32 +74,46 @@ struct ContentView: View {
                 )
             } else if navigationStyle == "Menu" {
                 NavigationStack {
-                    menuPage
-                        .toolbar {
-                            ToolbarItem(placement: .topBarLeading) {
-                                Menu {
-                                    Button { tab = .library } label: { Label("Library", systemImage: "square.grid.2x2.fill") }
-                                    Button { tab = .downloads } label: { Label("Downloads", systemImage: "arrow.down.circle") }
-                                    Button { tab = .zipValidator } label: { Label("ZIP Validator", systemImage: "checkmark.seal") }
-                                    Button { tab = .storage } label: { Label("Storage", systemImage: "internaldrive") }
-                                    Button { tab = .settings } label: { Label("Settings", systemImage: "gearshape") }
-                                } label: {
-                                    Image(systemName: "line.3.horizontal")
-                                        .font(.title2.weight(.semibold))
-                                        .frame(width: 36, height: 36)
-                                        .contentShape(Rectangle())
-                                }
-                                .accessibilityLabel("Open navigation menu")
+                    ZStack(alignment: .topLeading) {
+                        menuPage
+                        if isNavigationTrayOpen {
+                            VStack(alignment: .leading, spacing: 4) {
+                                trayButton("Library", icon: "square.grid.2x2.fill", tab: .library)
+                                trayButton("Downloads", icon: "arrow.down.circle", tab: .downloads)
+                                trayButton("ZIP Validator", icon: "checkmark.seal", tab: .zipValidator)
+                                trayButton("Storage", icon: "internaldrive", tab: .storage)
+                                trayButton("Settings", icon: "gearshape", tab: .settings)
                             }
-                            if tab == .library {
-                                ToolbarItem(placement: .topBarTrailing) {
-                                    NavigationLink { AccountScreen(library: library) } label: {
-                                        SteamProfileAvatar(size: 30)
-                                    }
+                            .padding(10)
+                            .frame(maxWidth: 250, alignment: .leading)
+                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.primary.opacity(0.08)))
+                            .shadow(color: .black.opacity(0.18), radius: 18, y: 8)
+                            .padding(.leading, 12)
+                            .padding(.top, 6)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                            .zIndex(2)
+                        }
+                    }
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button {
+                                withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { isNavigationTrayOpen.toggle() }
+                            } label: {
+                                Image(systemName: isNavigationTrayOpen ? "xmark" : "line.3.horizontal")
+                                    .font(.title2.weight(.semibold))
+                                    .frame(width: 36, height: 36)
+                                    .contentShape(Rectangle())
+                            }
+                            .accessibilityLabel(isNavigationTrayOpen ? "Close navigation menu" : "Open navigation menu")
+                        }
+                        if tab == .library {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                NavigationLink { AccountScreen(library: library) } label: { SteamProfileAvatar(size: 30) }
                                     .accessibilityLabel("Steam account")
-                                }
                             }
                         }
+                    }
                 }
             } else {
                 TabView(selection: $tab) {
@@ -133,6 +150,15 @@ struct ContentView: View {
                 }
             }
         }
+        .overlay(alignment: .topLeading) {
+            if onboardingCompleted && debugOverlayEnabled {
+                DebugPerformanceOverlay()
+                    .padding(.top, navigationStyle == "Menu" ? (isNavigationTrayOpen ? 300 : 58) : 58)
+                    .padding(.leading, 12)
+                    .zIndex(10)
+                    .animation(.spring(response: 0.32, dampingFraction: 0.86), value: isNavigationTrayOpen)
+            }
+        }
         .tint(accentColor)
         .preferredColorScheme(scheme)
         .task { await library.refresh() }
@@ -160,6 +186,23 @@ struct ContentView: View {
                 }.padding(24).navigationTitle("Crash Report").navigationBarTitleDisplayMode(.inline)
             }
         }
+    }
+
+    private func trayButton(_ title: String, icon: String, tab destination: VaultTab) -> some View {
+        Button {
+            tab = destination
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { isNavigationTrayOpen = false }
+        } label: {
+            Label(title, systemImage: icon)
+                .font(.subheadline.weight(tab == destination ? .semibold : .medium))
+                .foregroundStyle(tab == destination ? Color.accentColor : Color.primary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 11)
+                .background(tab == destination ? Color.accentColor.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 11))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder
@@ -1092,10 +1135,12 @@ private struct SettingsScreen: View {
     @Binding var theme: String
     @Binding var visualTheme: String
     @Binding var navigationStyle: String
+    @AppStorage("steamvault.debug.overlay.enabled") private var debugOverlayEnabled = false
     private func softReset() {
         SteamSignIn.signOut()
         library.resetInMemoryState()
         SteamLog.setEnabled(false)
+        debugOverlayEnabled = false
         theme = VaultTheme.system.rawValue
         visualTheme = VaultVisualTheme.steam.rawValue
         navigationStyle = "Tabs"
@@ -1134,16 +1179,15 @@ private struct SettingsScreen: View {
                     LabeledContent("Steam Account", value: library.accountName ?? "Not connected")
                 }
             }
-            Section("Diagnostics") {
-                Toggle("Enable diagnostic logging", isOn: Binding(get: { SteamLog.isEnabled }, set: { SteamLog.setEnabled($0) }))
+            Section("Debug") {
+                Toggle("Enable Debug Overlay", isOn: $debugOverlayEnabled)
+                Text("Shows live SteamVault process CPU load, physical memory footprint, and device thermal state across every screen. Updates approximately once per second.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Toggle("Enable Diagnostics Log", isOn: Binding(get: { SteamLog.isEnabled }, set: { SteamLog.setEnabled($0) }))
                 Text("Off by default. Records Steam login, network, download and verification events locally. Credentials and tokens are never logged.")
                     .font(.footnote).foregroundStyle(.secondary)
-            }
-            Section("App Reset") {
-                Button(role: .destructive) {
-                    softReset()
-                } label: {
-                    Label("Soft Reset SteamVault", systemImage: "arrow.counterclockwise")
+                Button(role: .destructive) { softReset() } label: {
+                    Label("Soft App Reset", systemImage: "arrow.counterclockwise")
                 }
                 Text("Signs out of Steam, turns diagnostic logging off, restores default appearance and preferences, and shows the startup onboarding again. Downloaded game files, exports, caches, and existing diagnostic logs are not deleted.")
                     .font(.footnote).foregroundStyle(.secondary)
