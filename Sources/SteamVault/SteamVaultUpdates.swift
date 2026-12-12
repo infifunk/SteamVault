@@ -33,6 +33,7 @@ private final class SteamVaultUpdateModel: ObservableObject {
     @Published var error: String?
     @Published var downloadedIPA: URL?
     @Published var isDownloading = false
+    @Published var downloadProgress: Double?
     @Published var handoffMessage: String?
 
     var sideStoreAvailable: Bool {
@@ -99,21 +100,68 @@ private final class SteamVaultUpdateModel: ObservableObject {
     func downloadUpdate() async {
         guard let latest, !isDownloading else { return }
         isDownloading = true
+        downloadProgress = 0
         error = nil
-        defer { isDownloading = false }
+        downloadedIPA = nil
+        let temporaryURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SteamVault-\\(UUID().uuidString).ipa")
+        defer {
+            isDownloading = false
+            downloadProgress = nil
+            try? FileManager.default.removeItem(at: temporaryURL)
+        }
         do {
-            let (temporaryURL, response) = try await URLSession.shared.download(from: latest.downloadURL)
-            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            guard latest.downloadURL.scheme?.lowercased() == "https" else {
+                throw UpdateError.invalidDownloadURL
+            }
+            var request = URLRequest(url: latest.downloadURL)
+            request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+            let (bytes, response) = try await URLSession.shared.bytes(for: request)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
                 throw URLError(.badServerResponse)
             }
-            let data = try Data(contentsOf: temporaryURL)
-            guard data.count == latest.size else { throw UpdateError.sizeMismatch }
+            guard latest.size > 0 else { throw UpdateError.invalidFeed }
+            FileManager.default.createFile(atPath: temporaryURL.path, contents: nil)
+            let output = try FileHandle(forWritingTo: temporaryURL)
+            defer { try? output.close() }
+
+            let expectedLength = response.expectedContentLength > 0
+                ? response.expectedContentLength : Int64(latest.size)
+            var buffer = [UInt8]()
+            buffer.reserveCapacity(64 * 1024)
+            var received: Int64 = 0
+            for try await byte in bytes {
+                buffer.append(byte)
+                if buffer.count >= 64 * 1024 {
+                    let chunk = Data(buffer)
+                    try output.write(contentsOf: chunk)
+                    received += Int64(chunk.count)
+                    buffer.removeAll(keepingCapacity: true)
+                    downloadProgress = min(1, Double(received) / Double(expectedLength))
+                }
+            }
+            if !buffer.isEmpty {
+                let chunk = Data(buffer)
+                try output.write(contentsOf: chunk)
+                received += Int64(chunk.count)
+            }
+            try output.synchronize()
+            downloadProgress = 1
+
+            guard received == Int64(latest.size) else { throw UpdateError.sizeMismatch }
             if let expected = latest.sha256?.lowercased() {
-                let actual = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+                let input = try FileHandle(forReadingFrom: temporaryURL)
+                defer { try? input.close() }
+                var hasher = SHA256()
+                while let chunk = try input.read(upToCount: 1024 * 1024), !chunk.isEmpty {
+                    hasher.update(data: chunk)
+                }
+                let actual = hasher.finalize().map { String(format: "%02x", $0) }.joined()
                 guard actual == expected else { throw UpdateError.checksumMismatch }
             }
+
             let destination = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("SteamVault-\(latest.version).ipa")
+                .appendingPathComponent("SteamVault-\\(latest.version).ipa")
             try? FileManager.default.removeItem(at: destination)
             try FileManager.default.moveItem(at: temporaryURL, to: destination)
             downloadedIPA = destination
@@ -134,10 +182,11 @@ private final class SteamVaultUpdateModel: ObservableObject {
     }
 
     enum UpdateError: LocalizedError {
-        case invalidFeed, sizeMismatch, checksumMismatch
+        case invalidFeed, invalidDownloadURL, sizeMismatch, checksumMismatch
         var errorDescription: String? {
             switch self {
             case .invalidFeed: return "The SteamVault source did not contain a valid app release."
+            case .invalidDownloadURL: return "The release download URL must use HTTPS."
             case .sizeMismatch: return "The downloaded IPA size did not match the source listing."
             case .checksumMismatch: return "SHA-256 verification failed. The IPA was not kept."
             }
@@ -199,7 +248,14 @@ struct SteamVaultUpdatesScreen: View {
                             HStack {
                                 Label("Update", systemImage: "arrow.down.circle.fill")
                                 Spacer()
-                                if model.isDownloading { ProgressView() }
+                                if model.isDownloading {
+                                    if let progress = model.downloadProgress {
+                                        ProgressView(value: progress).frame(width: 72)
+                                        Text("\\(Int(progress * 100))%").font(.caption.monospacedDigit())
+                                    } else {
+                                        ProgressView()
+                                    }
+                                }
                             }
                         }
                         .disabled(model.isDownloading)
