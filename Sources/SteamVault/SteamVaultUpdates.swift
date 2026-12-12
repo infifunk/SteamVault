@@ -140,6 +140,7 @@ private final class SteamVaultUpdateModel: ObservableObject {
     }
 }
 
+@MainActor
 struct SteamVaultUpdatesScreen: View {
     @StateObject private var model = SteamVaultUpdateModel()
 
