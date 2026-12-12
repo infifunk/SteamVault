@@ -195,6 +195,7 @@ struct ContentView: View {
                                 .padding(.bottom, 30)
                         }
                         .scrollIndicators(.hidden)
+                        .refreshable { await library.refresh() }
                     } else {
                         Group {
                             switch pageStyleTab {
@@ -397,7 +398,6 @@ struct ContentView: View {
                 .buttonStyle(.plain)
             }
         }
-        .refreshable { await library.refresh() }
     }
 
     private func pageStyleActionCard(_ title: String, subtitle: String, icon: String, destination: VaultTab) -> some View {
