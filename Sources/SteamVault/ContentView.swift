@@ -1183,29 +1183,6 @@ private struct SettingsScreen: View {
 
     var body: some View {
         List {
-            Section("Appearance & Themes") {
-                Picker("UI Preference", selection: $navigationStyle) {
-                    Text("Old UI").tag("Tabs")
-                    Text("New UI").tag("Menu")
-                }
-                .pickerStyle(.menu)
-                Text("Choose the familiar bottom tab bar or a compact three-line menu in the top-left corner to switch between pages.")
-                    .font(.footnote).foregroundStyle(.secondary)
-
-                Picker("Appearance", selection: $theme) {
-                    ForEach(VaultTheme.allCases) { option in Text(option.rawValue).tag(option.rawValue) }
-                }
-                .pickerStyle(.segmented)
-                Text("Choose Light, Dark, or follow your iPhone's system appearance.")
-                    .font(.footnote).foregroundStyle(.secondary)
-
-                Picker("Visual Theme", selection: $visualTheme) {
-                    ForEach(VaultVisualTheme.allCases) { option in Text(option.rawValue).tag(option.rawValue) }
-                }
-                .pickerStyle(.menu)
-                Text("Choose Steam, Xbox, or the animated PlayStation 3 Amethyst style. Each theme adapts to Light, Dark, or System appearance.")
-                    .font(.footnote).foregroundStyle(.secondary)
-            }
             Section("Account") {
                 HStack(spacing: 14) {
                     SteamProfileAvatar(size: 52)
@@ -1236,6 +1213,29 @@ private struct SettingsScreen: View {
                 if let error = library.errorMessage {
                     Text(error).font(.footnote).foregroundStyle(.red)
                 }
+            }
+            Section("Appearance & Themes") {
+                Picker("UI Preference", selection: $navigationStyle) {
+                    Text("Old UI").tag("Tabs")
+                    Text("New UI").tag("Menu")
+                }
+                .pickerStyle(.menu)
+                Text("Choose the familiar bottom tab bar or a compact three-line menu in the top-left corner to switch between pages.")
+                    .font(.footnote).foregroundStyle(.secondary)
+
+                Picker("Appearance", selection: $theme) {
+                    ForEach(VaultTheme.allCases) { option in Text(option.rawValue).tag(option.rawValue) }
+                }
+                .pickerStyle(.segmented)
+                Text("Choose Light, Dark, or follow your iPhone's system appearance.")
+                    .font(.footnote).foregroundStyle(.secondary)
+
+                Picker("Visual Theme", selection: $visualTheme) {
+                    ForEach(VaultVisualTheme.allCases) { option in Text(option.rawValue).tag(option.rawValue) }
+                }
+                .pickerStyle(.menu)
+                Text("Choose Steam, Xbox, or the animated PlayStation 3 Amethyst style. Each theme adapts to Light, Dark, or System appearance.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
             Section("Debug") {
                 Toggle("Enable Debug Overlay", isOn: $debugOverlayEnabled)
