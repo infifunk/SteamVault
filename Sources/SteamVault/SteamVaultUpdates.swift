@@ -69,21 +69,17 @@ private final class SteamVaultUpdateModel: ObservableObject {
             }
             let source = try JSONDecoder().decode(SteamVaultSource.self, from: data)
             guard let app = source.apps.first(where: { $0.bundleIdentifier == "com.github.infifunk.steamvault" }),
-                  let newest = app.versions.first else {
+                  let newest = app.versions.max(by: { isNewer($1.version, than: $0.version) }) else {
                 throw UpdateError.invalidFeed
             }
             latest = newest
             checkedAt = Date()
-            if isNewer(newest.version, than: currentVersion) ||
-                (newest.version == currentVersion && (Int(newest.buildVersion) ?? 0) > (Int(currentBuild) ?? 0)) {
-                status = "Update available"
-                if let encoded = try? JSONEncoder().encode(newest),
-                   let string = String(data: encoded, encoding: .utf8) {
-                    UserDefaults.standard.set(string, forKey: "steamvault.update.cachedRelease")
-                }
-            } else {
-                status = "SteamVault is up to date"
-                UserDefaults.standard.removeObject(forKey: "steamvault.update.cachedRelease")
+            if let encoded = try? JSONEncoder().encode(newest),
+               let string = String(data: encoded, encoding: .utf8) {
+                UserDefaults.standard.set(string, forKey: "steamvault.update.cachedRelease")
+            }
+            status = hasUpdate ? "Update available" : "SteamVault is up to date"
+            if !hasUpdate {
                 UserDefaults.standard.removeObject(forKey: "steamvault.update.dismissedRelease")
             }
         } catch {
@@ -150,14 +146,14 @@ struct SteamVaultUpdatesScreen: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Label("SteamVault Updates", systemImage: "arrow.down.app.fill")
                         .font(.title2.weight(.bold))
-                    Text("Check the official SteamVault source for published releases. Nothing is checked automatically.")
+                    Text("The latest published SteamVault release is checked when you open this page. You can also refresh manually.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }.padding(.vertical, 6)
                 Button {
                     Task { await model.checkForUpdates() }
                 } label: {
                     HStack {
-                        Label("Check for Update", systemImage: "arrow.clockwise")
+                        Label("Check Again", systemImage: "arrow.clockwise")
                         Spacer()
                         if model.isChecking { ProgressView() }
                     }
@@ -192,7 +188,7 @@ struct SteamVaultUpdatesScreen: View {
                             Task { await model.downloadUpdate() }
                         } label: {
                             HStack {
-                                Label("Download & Verify IPA", systemImage: "arrow.down.circle.fill")
+                                Label("Update", systemImage: "arrow.down.circle.fill")
                                 Spacer()
                                 if model.isDownloading { ProgressView() }
                             }
@@ -201,7 +197,7 @@ struct SteamVaultUpdatesScreen: View {
                     }
                     if let ipa = model.downloadedIPA {
                         ShareLink(item: ipa) {
-                            Label("Open IPA in…", systemImage: "square.and.arrow.up")
+                            Label("Continue in Sideloading App", systemImage: "square.and.arrow.up")
                         }
                     }
                 }
@@ -223,5 +219,10 @@ struct SteamVaultUpdatesScreen: View {
         .background(SteamVaultBackdrop())
         .navigationTitle("Updates")
         .navigationBarTitleDisplayMode(.inline)
+        .task {
+            if model.latest == nil {
+                await model.checkForUpdates()
+            }
+        }
     }
 }
